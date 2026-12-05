@@ -702,7 +702,7 @@ void CNtlPLResoucePackManager::UnPack(const RwChar *pFileName, const RwChar *pPa
 
 		if(m_pCallMakePackNotify)
 		{
-			m_pCallMakePackNotify->Call((unsigned int)pFileName, uiPercent);
+			m_pCallMakePackNotify->Call((uintptr_t)pFileName, uiPercent);
 		}
 	}
 
@@ -713,7 +713,7 @@ RwInt32 CNtlPLResoucePackManager::LoadPackHeader(void)
 {
     if(m_pCallMakePackNotify)
     {
-        m_pCallMakePackNotify->Call((unsigned int)"Load Pack Header...", 0);
+        m_pCallMakePackNotify->Call((uintptr_t)"Load Pack Header...", 0);
     }
 
 	DeleteAllPack();
@@ -1127,6 +1127,10 @@ RwBool CNtlPLResoucePackManager::LoadObject(const RwChar *pFileName, SPackResFil
 	{
 		pPathRoot = rwstrstr(m_chFileBuffer, "world");
 	}
+
+	// a file outside the packed folders (the meshes of the world editor, tool/saber) is never in a pack
+	if ( pPathRoot == NULL )
+		return FALSE;
 
 	m_iBufferSize	= 0;
 	m_chFullBuffer[m_iBufferSize++] = '.';

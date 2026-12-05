@@ -17,6 +17,18 @@ All copyrighted material belongs to its owners. This is a non-profit fan project
   - [Using the 2DParticleEditor tool](#using-the-2dparticleeditor-tool)
   - [Using the DTEditor tool](#using-the-dteditor-tool)
   - [Using the WorldEditor tool](#using-the-worldeditor-tool)
+  - [Using the NtlWE tool](#using-the-ntlwe-tool)
+  - [Using the TSTool tool](#using-the-tstool-tool)
+  - [Using the NaviTool tool](#using-the-navitool-tool)
+  - [Using the Venus tool](#using-the-venus-tool)
+  - [Using the GUIEditor tool](#using-the-guieditor-tool)
+  - [Using the GuiDevTool and SkillCustomizeViewer tools](#using-the-guidevtool-and-skillcustomizeviewer-tools)
+  - [Using the TSEvtMaker tool](#using-the-tsevtmaker-tool)
+  - [Using the TextureBind tool](#using-the-texturebind-tool)
+  - [Using the SoundEnvironment tool](#using-the-soundenvironment-tool)
+  - [Using the Babidi tool](#using-the-babidi-tool)
+  - [Using the MiHaeng4 tool](#using-the-mihaeng4-tool)
+  - [Retired tools](#retired-tools)
 - [GM commands](#gm-commands)
 - [Acknowledgements](#acknowledgements)
 
@@ -52,15 +64,13 @@ All required third party tools are in [our 3rd party repository](https://github.
     - The client files from the [Assets repository](https://github.com/OpenDBO/OpenDBO-Assets). Get the Base Client from its Releases section, then replace the files that the repository itself has newer versions of.
     - The v142 build tools (C++ MFC), through the Visual Studio Installer.
 
-2. **Extract Xtreme ToolkitPro and the GFx SDK 3.3** somewhere.
+2. **Extract the GFx SDK 3.3** somewhere.
 
-3. **Set the environment variables:**
+3. **Set the environment variable:**
    - Open the Control Panel, go to System and Security, and click System.
    - Search for "System Environment Variables" and open "Edit the system environment variables".
    - Click "Environment Variables...".
-   - Under "System Variables", click "New...":
-     - Name `GFXSDK_DIR`, and use "Browse Directory..." to pick the GFx SDK 3.3 folder.
-     - Do the same with the name `XtremeToolkitPro_Dir` for Xtreme ToolkitPro.
+   - Under "System Variables", click "New...", name it `GFXSDK_DIR`, and use "Browse Directory..." to pick the GFx SDK 3.3 folder.
 
 4. **In the GFx SDK 3.3 folder**, go to `GFx SDK 3.3\3rdParty\jpeg-6b\gfx_projects\Win32` and rename `Msvc80` to `Msvc142`.
 
@@ -80,7 +90,7 @@ All required third party tools are in [our 3rd party repository](https://github.
 
 10. **In Solution Explorer, open `DBO\Client.vcxproj` and repeat step 7 for it.**
 
-11. **Unload the tool projects:** expand the `Tool` solution folder, then right-click each tool project (2DParticleEditor, DTEditor, GUIEditor, GuiDevTool, ModelTool2, NaviTool, NtlWE, PackEditor, SkillCustomizeViewer, TSEvtMaker, TSTool, Venus, WorldEditor, WorldPatchProcess) and choose **Unload project**. The client doesn't need them and they can break the build.
+11. **Unload the tool projects:** expand the `Tool` solution folder, then right-click each tool project (2DParticleEditor, Babidi, DTEditor, GUIEditor, GuiDevTool, MiHaeng4, ModelTool2, NaviTool, NtlWE, PackEditor, SkillCustomizeViewer, SoundEnvironment, TableEditor, TextureBind, TSEvtMaker, TSTool, Venus, WorldEditor) and choose **Unload project**. The client doesn't need them and they can break the build.
 
 12. **Right-click `Client.vcxproj` → Build.** The only error should be a missing `libjpeg.lib`.
 
@@ -299,13 +309,246 @@ The tool's log, at the bottom, shows every command it sends, or why the client r
 <details>
  <summary>Building and using the RenderWare scene/world editor</summary>
 
-`WorldEditor` (`DboClient/Tool/WorldEditor`) is the standalone RenderWare scene/world editor (entities, clumps, atomics, lights, custom-build worlds, and command console). It uses standard MFC with no third-party UI libraries.
+`WorldEditor` (`DboClient/Tool/WorldEditor`) is an early RenderWare scene editor, kept as a legacy prototype. It places the game's objects, effects and characters on a flat test terrain and saves the scene as its own `.prj` command list, which the game never reads. To edit the game's worlds, use [NtlWE](#using-the-ntlwe-tool). It uses standard MFC with no third-party UI libraries.
 
 1. **Build it:** build the client libraries first ([compiling the client](#compiling-the-client)). Then in `DboClient.sln`, select `Release|x64`, right-click `WorldEditor` under the `Tool` solution folder and build it. `WorldEditor.exe` goes to `DragonBall/`.
 
-2. **Start `WorldEditor.exe`** from `DragonBall/` with the unpacked client data in place.
+2. **Start `WorldEditor.exe`** from `DragonBall/`. With a `pack/` folder the meshes, textures and object list are read from the packs, otherwise from the loose files.
+
+| Part | What it does |
+|---|---|
+| Resources (left) | The objects of the game grouped by name prefix (`00`, `D1`, `TENKAICHI` ...), then lights, effects and characters. Pick one, then click in the view to place it. |
+| View | The scene. The mouse wheel zooms. |
+| Command console | The editor commands, as saved in the `.prj` file. |
 
 </details>
+
+### Using the NtlWE tool
+
+<details>
+ <summary>Building and using the world editor of the game</summary>
+
+`NtlWE` (`DboClient/Tool/NtlWE`) is the editor the game's worlds were made with: terrain, objects, water, lights and shadows, effects, sounds, spawns, fog, sky, weather, the minimap and the path engine data. It uses standard MFC with no third-party UI libraries.
+
+1. **Build it:** build the client libraries first ([compiling the client](#compiling-the-client)). Then in `DboClient.sln`, select `Release4Tools|x64` and build `NtlWE` under the `Tool` solution folder. That configuration builds `NtlPresentation` and `NtlSimulation` in tool mode (`NTL_WORLD_TOOL_BUILD`) and reuses the `Release|x64` build of the other libraries. `NtlWE.exe` goes to `DragonBall/`.
+
+2. **Data:** the fields, objects and textures are read from the packs, as the client reads them. The tool's own data (`Tool/SABER`: icons, overlays, meshes and scripts) is not in the repository or the game data. The overlays it needs (field grid, camera marker, selection frames, compass) are drawn by the tool instead. The **Ornament** palette lists the objects of `Tool/ModelTool/TreeObject.xml`, which [ModelTool2](#using-the-modeltool2-tool) writes when it closes. Run ModelTool2 once if the list is empty.
+
+3. **Start `NtlWE.exe`** from `DragonBall/`, then **File > Open** a world folder, such as `DragonBall/world/dbo_battle_001` (a folder with a `#######.gwp` file).
+
+| Part | What it does |
+|---|---|
+| Camera | **W**/**S** move forward and back, **A**/**D** sideways, **Q**/**E** up and down. Hold the right mouse button to look around. |
+| Palette menu | Opens the editing palettes: Terrain, Ornament, Field & Merge, Water, Light & Shadow, Effect, Spawn, Sound and Performance. |
+| Vision and Guide Line menus | Turn the objects, water, effects, fog, wireframe, and the tile, sector and field lines on and off. |
+| Export menu | Writes the heightfield, map objects and properties, trigger info and path engine data the server and client read. |
+
+</details>
+
+### Using the TSTool tool
+
+<details>
+ <summary>Building and using the quest and trigger script editor</summary>
+
+`TSTool` (`DboClient/Tool/TSTool`) edits the trigger system scripts the quests and events of the game are made of, as flowcharts of containers and links. It uses standard MFC with no third-party UI libraries.
+
+1. **Build it:** in `DboClient.sln`, select `Release|x64`, right-click `TSTool` under the `Tool` solution folder and build it. `TSTool.exe` goes to `DragonBall/`.
+
+2. **Start `TSTool.exe`**, then **Project > Create** or **Project > Open** a script project.
+
+| Part | What it does |
+|---|---|
+| Project menu | Creates, opens and saves a project, exports one or all of its scripts to `.t` files, encrypts them, and exports the event list (`.evt`). |
+| Container menu | Adds the start, end and action containers and links them (basic, yes, no, error and login links). |
+| View | The flowchart of the open script. |
+
+</details>
+
+### Using the NaviTool tool
+
+<details>
+ <summary>Building and using the navigation data exporter</summary>
+
+`NaviTool` (`DboClient/Tool/NaviTool`) builds the path data the server uses to move monsters and NPCs, from the world data NtlWE exports. It uses standard MFC with no third-party UI libraries.
+
+1. **Build it:** in `DboClient.sln`, select `Release|x64`, right-click `NaviTool` under the `Tool` solution folder and build it. `NaviTool.exe` goes to `DragonBall/`.
+
+2. **Start `NaviTool.exe`**, then **Project > Load World Data** and pick the folder NtlWE exported its path engine data to.
+
+3. **Project > Export Path Data** writes the path data of all the worlds, or of the ones you choose, to a folder.
+
+</details>
+
+### Using the Venus tool
+
+<details>
+ <summary>Building and using the visual effect editor</summary>
+
+`Venus` (`DboClient/Tool/Venus`) edits the game's visual effects (`.eff`): particle, mesh, beam, trail, decal and post effect systems, with their textures, sounds and bounding spheres. It uses standard MFC with no third-party UI libraries.
+
+1. **Build it:** build the client libraries first ([compiling the client](#compiling-the-client)). Then in `DboClient.sln`, select `Release|x64`, right-click `Venus` under the `Tool` solution folder and build it. `Venus.exe` goes to `DragonBall/`.
+
+2. **Start `Venus.exe`** from `DragonBall/`. It shows the effects over a small map of the game, `world/dbo_battle_001`. Its settings (grid, lights, paths, another map) are kept in `DragonBall/Tool/VenusData/Config.txt`. `DboClient/Tool/Venus/VenusData` is a starting copy of that folder.
+
+3. **File > Open** an effect file, such as `DragonBall/effect/visualeffect_01.eff`. **File > Merge** adds the effects of a second file. Save keeps the data of older file versions, so an open and save round trip writes the same effects back.
+
+| Part | What it does |
+|---|---|
+| Effect list | The effects of the file, in folders, and their systems. Right-click creates or deletes effects, folders and systems (particle, mesh, beam, hurricane, lightning, decal, post effect, line). |
+| Edit dialog | The properties of the selected system: emitter, life, color, size, textures, path, sound. |
+| View | Plays the effect. **Edit > Edit Mode** moves, rotates or scales the selected system. |
+| View menu | Blur filter, 30 fps frame fix, low spec effects, the light and post effect dialogs, the camera views and the bounding spheres. |
+| Tool menu | **Generate BoundingSphere All** computes the bounding sphere of every effect. |
+
+</details>
+
+### Using the GUIEditor tool
+
+<details>
+ <summary>Building and using the GUI surface editor</summary>
+
+`GUIEditor` (`DboClient/Tool/GUIEditor`) edits the scripts the game's interface is drawn from: the resource lists (`.rsr`: which textures the interface uses) and the surface lists (`.srf`: named rectangles cut from those textures). It shows the textures, PNG or DDS, so a surface can be drawn on them. It uses standard MFC and Windows Imaging Component, with no third-party libraries.
+
+1. **Build it:** build the client libraries first ([compiling the client](#compiling-the-client)). Then in `DboClient.sln`, select `Release|x64`, right-click `GUIEditor` under the `Tool` solution folder and build it. `GUIEditor.exe` goes to `DragonBall/`.
+
+2. **Unpacked data:** the tool doesn't read the packs. It needs the loose `gui/` scripts and the `texture/gui/` pictures, for example an unpacked copy of the client data.
+
+3. **Start `GUIEditor.exe`**, then open a `.rsr` (such as `gui/Game.rsr`) or a `.srf` file with **File > Open** or by selecting it in the file tree. The work folder (the client data folder, the one holding `texture/gui/`) is found from the file, and the first texture or surface is shown. Select another entry of the list to see it, draw or edit the surfaces, then save with **File > Save** or the Save button of the list.
+
+</details>
+
+### Using the GuiDevTool and SkillCustomizeViewer tools
+
+<details>
+ <summary>Building and using the GUI test windows</summary>
+
+`GuiDevTool` (`DboClient/Tool/GuiDevTool`) is the test window of the game's GUI library: it shows a form (`GuiDevTest.frm`) with buttons, scrollbars, input boxes and an HTML box, from the data in its own folder. `SkillCustomizeViewer` (`DboClient/Tool/SkillCustomizeViewer`) uses the same library to preview a skill tree script (`gui/skill/*.scr`) of the skill window. Neither needs third-party libraries.
+
+1. **Build them:** build the client libraries first ([compiling the client](#compiling-the-client)). Then in `DboClient.sln`, select `Release|x64` and build `GuiDevTool` and `SkillCustomizeViewer` under the `Tool` solution folder. `GuiDevTool.exe` and `SCViewer.exe` go to `DragonBall/`.
+
+2. **GuiDevTool:** start `GuiDevTool.exe`. It reads the form, surfaces, fonts, textures and sample pages from `DboClient/Tool/GuiDevTool`: its working folder if it has them, otherwise the one next to `DragonBall/`. The links of the HTML box open the other sample pages.
+
+3. **SkillCustomizeViewer:** make a copy of `DboClient/Tool/GuiDevTool` and add to it:
+   - `GuiDevTest.frm` from `DboClient/Tool/SkillCustomizeViewer` (replacing the one of GuiDevTool);
+   - the client's `gui/Game.rsr` and `gui/SkillCustomize.srf`, and its `texture/gui/` pictures;
+   - `data/table_action_data.rdf`, `table_htb_set_data.rdf`, `table_skill_data.rdf` and `table_text_all_data.rdf`;
+   - a skill tree script from `gui/skill/` as `sample.txt`.
+
+   Start `SCViewer.exe` from that folder. **Build** reads the script named in the box (`sample.txt` by default) and draws its skill tree; **Activate** switches the items between their active and inactive looks. Errors of the script show on the right.
+
+</details>
+
+### Using the TSEvtMaker tool
+
+<details>
+ <summary>Building and using the trigger event list exporter</summary>
+
+`TSEvtMaker` (`DboClient/Tool/TSEvtMaker`) builds `evt.e`, the encrypted list that tells the client which trigger scripts react to which objects, NPCs and events. It reads the trigger scripts ([TSTool](#using-the-tstool-tool) exports them) and the game tables.
+
+1. **Build it:** build the client libraries first ([compiling the client](#compiling-the-client)). Then in `DboClient.sln`, select `Release|x64`, right-click `TSEvtMaker` under the `Tool` solution folder and build it. `TSEvtMaker.exe` goes to `DragonBall/`.
+
+2. **Run it** with one argument, four folders separated by `;` (end the last three with `\`):
+
+   ```
+   TSEvtMaker.exe "<table folder>;<script folder>\;<output folder>\;<copy folder>\"
+   ```
+
+   For example `"data;ts\;evt_out\;ts\"` from `DragonBall/`, after creating `evt_out/`: the tables are read from `data/`, the scripts `quest.e`, `pctrigger.e` and `objtrigger.e` from `ts/`. It writes the event mapper files (`.evt`) and `evt.e`, which packs them, to the output folder, then copies `evt.e` to the copy folder. Problems are written to `ExportEvt_Log.txt`.
+
+</details>
+
+### Using the TextureBind tool
+
+<details>
+ <summary>Building and using the texture atlas builder</summary>
+
+`TextureBind` (`DboClient/Tool/TextureBind`) puts a folder of same-size BMP pictures together into one bigger picture. It uses standard MFC and RenderWare, with no third-party libraries.
+
+1. **Build it:** in `DboClient.sln`, select `Release|x64`, right-click `TextureBind` under the `Tool` solution folder and build it. `TextureBind.exe` goes to `DragonBall/`.
+
+2. **File > Open:** choose the grid (1 × 1 to 64 × 64 pictures), the size of each picture (128 to 4096 pixels) and the folder of BMP files.
+
+3. **File > Save:** choose the size of the result and its folder. The bound picture is written as BMP files of that size (`0000.bmp`, `0001.bmp` ...).
+
+</details>
+
+### Using the SoundEnvironment tool
+
+<details>
+ <summary>Building and using the sound diagnostics</summary>
+
+`SoundEnvironment` (`DboClient/Tool/SoundEnvironment`) is a console program that reports what the game's sound library (FMOD) finds on the computer: the FMOD version, every sound driver with its sample rate and speakers, and the output and mixer format the game would get. Use it when the game has no sound.
+
+1. **Build it:** in `DboClient.sln`, select `Release|x64`, right-click `SoundEnvironment` under the `Tool` solution folder and build it. `SoundEnvironment.exe` and `fmod.dll` go to `DragonBall/`.
+
+2. **Run `SoundEnvironment.exe`.** The report shows in the console and is written to `SoundInfo.txt` next to it. Started from a console it waits for a key before closing. It returns 1 when FMOD reports an error.
+
+</details>
+
+### Using the Babidi tool
+
+<details>
+ <summary>Building and using the interface text editor</summary>
+
+`Babidi` (`DboClient/Tool/Babidi`) edits the client's interface texts and how each one is shown (a message box, a chat warning, a timed notice...). It is a C# program for .NET Framework 4.7.2.
+
+1. **Build it:** in `DboClient.sln`, select `Release|x64`, right-click `Babidi` under the `Tool` solution folder and build it. `Babidi.exe` goes to `DragonBall/`.
+
+2. **Run `Babidi.exe`.** From `DragonBall/` it opens the client's own files:
+   - **Client messages:** `language/local_data.dat` (the texts) and `language/local_msg_type.alm` (their message types).
+   - **Server messages:** `language/local_sync_data.dat` and `language/local_sync_msg_type.alm`, the texts of the server's results.
+
+   The **Files** tab picks other files, or a whole language folder. It can also add a second language, shown in a column next to the texts, and a notes file with a note and line and length limits for each text. The paths are kept in `Babidi.ini`.
+
+3. **Edit the grid:** type in the Text, Note and limit cells. To change how a message is shown, double-click its Message type cell (or press Ctrl+M): choose where it appears and, for a message box, its buttons. **Edit > Add message** and **Edit > Remove message** add and remove keys. The Filter box and **Edit > Find** (Ctrl+F, F3) search every column. Colors mark message boxes, message types without text, bad message types, texts over their limits, and missing translations.
+
+4. **File > Save** (Ctrl+S) writes the files. Lines you didn't change stay exactly as they were. A key the files hold twice is written once, with the value the client uses (the last one); the **Log** tab lists such keys.
+
+</details>
+
+### Using the MiHaeng4 tool
+
+<details>
+ <summary>Building and using the quest text converter</summary>
+
+`MiHaeng4` (`DboClient/Tool/MiHaeng4`) builds the quest text table, `data/table_quest_text_data.rdf`. It is a C# program for .NET Framework 4.7.2. Reading or writing Excel sheets needs Microsoft Excel. The XML and RDF steps don't.
+
+1. **Build it:** in `DboClient.sln`, select `Release|x64`, right-click `MiHaeng4` under the `Tool` solution folder and build it. `MiHaeng4.exe` goes to `DragonBall/`.
+
+2. **Text table:** quest text names npcs, mobs, items and the like by id, like `[npc = "3221202"]`. MiHaeng4 can turn a readable `[Trainee Shiro]` into that tag. It looks up the names in `data/table_text_all_data.rdf`, which it uses by default. Name the text table of another language too if you want to translate the names.
+
+3. **Quest sheets** tab: add the Excel quest sheets and check them.
+   - **Convert to XML** writes `<sheet>.xml` next to each sheet and adds it to the XML list.
+   - A normal sheet has one quest per row. The id prefix is in column B and the texts are in fixed columns: their ids are the prefix plus `01`, `02`...
+   - A sheet with `(Special)` in its name has one text per row, with the id in column B and the text in columns C and H.
+   - **Rewrite tags in the sheets** saves the sheets with their `[name]` tags turned into ids. **Translate tag names in the sheets** turns them into the names of the other language instead.
+
+4. **Quest text XML** tab:
+   - **Merge into one RDF...** writes the table the client reads.
+   - **Convert each to RDF** writes one table per XML file.
+   - **Merge into one XML...** joins XML files.
+   - **RDF to XML...** turns an existing `table_quest_text_data.rdf` back into XML, to edit it or to merge new texts into it.
+   - The **Log** tab lists ids that are there twice (the client keeps their first text) and tags whose name wasn't found.
+
+</details>
+
+### Retired tools
+
+The other folders of `DboClient/Tool` hold tools that are not built any more, because what they work with is gone or replaced:
+
+| Tool | Why it's retired |
+|---|---|
+| AutoPatchTool, Launcher, PatchServerManager, SimplePatcher | Built and applied RTPatch patches with the commercial `patchbld.exe` and NTL's build servers. RTPatch is 32-bit only. `DBOLauncher` replaces the launcher. |
+| CharacterEditor, ModelTool | Replaced by ModelTool2. |
+| Chaoz | Sent cheat commands to the client in a message the client no longer accepts. MrPoPo does this now. |
+| CJIRegistryEditor | Edited the Korean publisher's install registry key. |
+| DBOUnzip, NtlXMLConvert | A one-line unzip of the build pipeline, and an empty program. |
+| ERSM, ERSManager, ERSMService | Sorted the crash reports BugTrap uploaded. The x64 client doesn't use BugTrap. |
+| ICSLauncher, ICSService | Ran the launcher's integrity build on NTL's build servers. |
+| NtlPathEngine, TestPathEngine | Test programs for a path data layout the game doesn't use, on the commercial PathEngine test bed. |
+| TextureBuild | Wrote smaller copies of the textures to `_lv1`–`_lv3` folders. The client no longer reads them: lower texture quality skips mipmaps instead. |
+| TextureConverter | A window that only runs `texconv` on each file of a folder. The current [texconv](https://github.com/microsoft/DirectXTex/wiki/Texconv) does that by itself. |
+| WorldPatchProcess | Upgraded version 1.1 world projects to 1.4. Every world of the game is already 1.4. |
 
 ## GM commands
 

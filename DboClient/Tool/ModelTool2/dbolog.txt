@@ -1,0 +1,8 @@
+[14:38:02 PM]	CNtlPLPropertyContainer::LoadSerialize (1773) : [WARNING] load waterproperty fail..
+
+[14:38:02 PM]	CModelToolApplication::CreateSubSystem (173) : [ASSERT] Property container load fail
+
+[15:10:57 PM]	CNtlPLPropertyContainer::LoadSerialize (1773) : [WARNING] load waterproperty fail..
+
+[15:10:57 PM]	CModelToolApplication::CreateSubSystem (173) : [ASSERT] Property container load fail
+

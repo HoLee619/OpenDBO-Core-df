@@ -14,4 +14,21 @@
       <Extensions>rc;ico;cur;bmp;dlg;rc2;rct;bin;rgs;gif;jpg;jpeg;jpe;resx;tiff;tif;png;wav;mfcribbon-ms</Extensions>
     </Filter>
   </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="baraster.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="baimage.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="baimras.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="plcore\bamemory.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="baframe.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+  </ItemGroup>
 </Project>

@@ -36,6 +36,9 @@
     <ClInclude Include="d3d9\ptankplatform.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="generic\ptankgen.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="ptank.c">
@@ -45,6 +48,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="d3d9\ptankd3d9.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="generic\ptankgen.c">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>

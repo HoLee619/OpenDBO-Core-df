@@ -83,5 +83,8 @@
     <ClCompile Include="d3d9\skind3d9matfxtoon.c">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="win\x64matbl.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
 </Project>

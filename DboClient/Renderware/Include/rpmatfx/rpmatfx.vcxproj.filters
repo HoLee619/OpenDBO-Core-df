@@ -50,5 +50,8 @@
     <ClCompile Include="d3d9\effectPipesD3D9.c">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="d3d9\d3d9texturedefs.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
 </Project>

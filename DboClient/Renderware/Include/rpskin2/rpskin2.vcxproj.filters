@@ -80,5 +80,8 @@
     <ClCompile Include="win\x86matbl.c">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="win\x64matbl.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
 </Project>

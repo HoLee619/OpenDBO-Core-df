@@ -322,6 +322,28 @@ void CBuff::OnEffectActive(bool bUpdateStats/* = true*/)
 			case ACTIVE_SPINNING_ATTACK:	m_pOwnerRef->SetSpecialSkillTblidx(m_sBuffInfo.sourceTblidx); m_pOwnerRef->SendAspectStateSpinningAttack();		break;
 			case ACTIVE_FAKE_DEATH:			m_pOwnerRef->GetStateManager()->AddConditionState(CHARCOND_FAKE_DEATH, NULL, true);	m_pOwnerRef->GetTargetListManager()->ReleaseAllTargets();	break;
 			case ACTIVE_CANT_BE_TARGETTED:	m_pOwnerRef->GetStateManager()->AddConditionState(CHARCOND_CANT_BE_TARGETTED, NULL, true);	break;
+			case ACTIVE_HIDE:
+			{
+				m_pOwnerRef->GetStateManager()->AddConditionState(CHARCOND_INVISIBLE, NULL, true);
+
+				//mobs that are already chasing this character lose their aggro on it
+				struct sRELEASE_HIDE_AGGRO
+				{
+					CCharacter* pOwner;
+
+					void operator () (CCharacterObject* pNpc)
+					{
+						if (pNpc)
+							((CCharacter*)pNpc)->GetTargetListManager()->RemoveAggro(pOwner->GetID());
+					}
+				};
+
+				sRELEASE_HIDE_AGGRO sFunc;
+				sFunc.pOwner = m_pOwnerRef;
+
+				m_pOwnerRef->GetMeHaterManager()->ForEachNearRange(sFunc);
+			}
+			break;
 			case ACTIVE_LP_AUTO_RECOVER:	m_pOwnerRef->GetStateManager()->AddConditionState(CHARCOND_LP_AUTO_RECOVER, NULL, true);	break;
 			case ACTIVE_EP_AUTO_RECOVER:	m_pOwnerRef->GetStateManager()->AddConditionState(CHARCOND_EP_AUTO_RECOVER, NULL, true);	break;
 			case ACTIVE_RABIES:				m_pOwnerRef->GetStateManager()->AddConditionState(CHARCOND_RABIES, NULL, true);				break;
@@ -678,6 +700,7 @@ void CBuff::OnEffectInActive(bool bRecalculateStats/* = false*/)
 			case ACTIVE_SPINNING_ATTACK:	m_pOwnerRef->SetSpecialSkillTblidx(INVALID_TBLIDX); m_pOwnerRef->SendAspectStateInvalid();		break;
 			case ACTIVE_FAKE_DEATH:			m_pOwnerRef->GetStateManager()->RemoveConditionState(CHARCOND_FAKE_DEATH, NULL, false);			break;
 			case ACTIVE_CANT_BE_TARGETTED:	m_pOwnerRef->GetStateManager()->RemoveConditionState(CHARCOND_CANT_BE_TARGETTED, NULL, true);	break;
+			case ACTIVE_HIDE:				m_pOwnerRef->GetStateManager()->RemoveConditionState(CHARCOND_INVISIBLE, NULL, true);		break;
 			case ACTIVE_LP_AUTO_RECOVER:	m_pOwnerRef->GetStateManager()->RemoveConditionState(CHARCOND_LP_AUTO_RECOVER, NULL, true);		break;
 			case ACTIVE_EP_AUTO_RECOVER:	m_pOwnerRef->GetStateManager()->RemoveConditionState(CHARCOND_EP_AUTO_RECOVER, NULL, true);		break;
 			case ACTIVE_RABIES:				m_pOwnerRef->GetStateManager()->RemoveConditionState(CHARCOND_RABIES, NULL, true);				break;

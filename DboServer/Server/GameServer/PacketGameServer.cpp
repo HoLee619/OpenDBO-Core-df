@@ -4991,6 +4991,9 @@ void CClientSession::RecvAttackBegin(CNtlPacket * pPacket)
 
 	sUG_CHAR_ATTACK_BEGIN* req = (sUG_CHAR_ATTACK_BEGIN *)pPacket->GetPacketData();
 
+	//attacking ends the invisibility of the ACTIVE_HIDE buff
+	cPlayer->GetBuffManager()->EndBuff(ACTIVE_HIDE);
+
 	//byType 0 = player / 1 = pet
 	
 	if(req->byType == 0)
@@ -5069,6 +5072,10 @@ void CClientSession::RecvCharSkillReq(CNtlPacket * pPacket)
 		return;
 
 	sUG_CHAR_SKILL_REQ *req = (sUG_CHAR_SKILL_REQ*)pPacket->GetPacketData();
+
+	//using a skill ends the invisibility of the ACTIVE_HIDE buff
+	cPlayer->GetBuffManager()->EndBuff(ACTIVE_HIDE);
+
 	WORD resultcode = GAME_SUCCESS;
 	CGameServer* app = (CGameServer*)g_pApp;
 

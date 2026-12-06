@@ -34,6 +34,7 @@
 #include "NtlSobAttr.h"
 #include "NtlSLVisualDeclear.h"
 #include "NtlSobManager.h"
+#include "NtlSLGlobal.h"
 #include "NtlSobProxy.h"
 #include "NtlSobProxySystemEffect.h"
 #include "NtlSobPlayer.h"
@@ -2909,7 +2910,14 @@ void CNtlFSMCharActAgent::ConditionInvisible( RwBool bAffect )
 
     if(bAffect)
     {
-        m_pSystemInvisible = m_pActor->GetSobProxy()->AddVisualSystemEffectAlphaBlend(0.0f, 1.0f, TRUE);
+        //the hidden player still sees himself (half transparent), everyone else fades him out completely
+        RwReal fAlpha = 0.0f;
+
+        SAvatarInfo* pAvatarInfo = GetNtlSLGlobal()->GetAvatarInfo();
+        if(pAvatarInfo && pAvatarInfo->uiSerialId == m_pActor->GetSerialID())
+            fAlpha = 0.5f;
+
+        m_pSystemInvisible = m_pActor->GetSobProxy()->AddVisualSystemEffectAlphaBlend(fAlpha, 1.0f, TRUE);
     }
     else if(m_pSystemInvisible)
     {

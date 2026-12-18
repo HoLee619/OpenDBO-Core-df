@@ -4,6 +4,8 @@
 #include "NtlFlasher.h"
 #include "NtlFlasherManager.h"
 
+extern "C" void _rwD3D9RenderStateFlushCache(void);
+
 
 
 CNtlFlasher::CNtlFlasher(VOID)
@@ -174,6 +176,18 @@ VOID CNtlFlasher::Render(VOID)
 		pD3DDev->BeginScene();
 
 		GetFlasherManager()->GetStateBlock()->Apply();
+
+		// The raw state-block Apply() changes D3D9 state behind RenderWare's back.
+		// Sync RenderWare's alpha-blend cache to the restored device state, then
+		// flush so RenderStateCache/RenderStateD3D match the device. The next
+		// BeginGuiRenderState() request to enable alpha blending will then issue
+		// D3DRS_ALPHABLENDENABLE = TRUE instead of being skipped as unchanged.
+		DWORD dwAlphaBlend = 0;
+		if (SUCCEEDED(pD3DDev->GetRenderState(D3DRS_ALPHABLENDENABLE, &dwAlphaBlend)))
+		{
+			RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, (void*)(dwAlphaBlend ? TRUE : FALSE));
+			_rwD3D9RenderStateFlushCache();
+		}
 	}	
 }
 

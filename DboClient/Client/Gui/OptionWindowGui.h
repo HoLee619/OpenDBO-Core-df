@@ -271,6 +271,8 @@ protected:
 	gui::CButton*		m_pExQuickSlot2Off;
 	gui::CButton*		m_pExQuickSlotLockOn;
 	gui::CButton*		m_pExQuickSlotLockOff;
+	gui::CButton*		m_pRedesignedHudOn;
+	gui::CButton*		m_pRedesignedHudOff;
 
 	gui::CButton*		m_pWindowMoveDefault;
 	gui::CSlot			m_slotClickedWindowMoveDefault;
@@ -293,6 +295,7 @@ protected:
 	SOnOff				m_onoffExQuickslot1;
 	SOnOff				m_onoffExQuickslot2;
 	SOnOff				m_onoffExQuickslotLock;
+	SOnOff				m_onoffRedesignedHud;
 
 	gui::CSlot			m_slotExQuickSlot1OffToggled;
 	gui::CSlot			m_slotExQuickSlot2OnToggled;
@@ -342,6 +345,8 @@ private: // system setting
 	RwBool				GetExQuickSlot2OnOff();
 	void				SetQuickSlotLockOnOff(RwBool bOnOff);
 	RwBool				GetQuickSlotLockOnOff();
+	void				SetRedesignedHudOnOff(RwBool bOnOff);
+	RwBool				GetRedesignedHudOnOff();
 };
 
 #endif//OPTIONREFACTOR

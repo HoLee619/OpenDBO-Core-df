@@ -101,6 +101,7 @@ public:
 	VOID	Show( bool bShow );
 
 	VOID	RefreshInfoWnd(VOID);
+	VOID	RefreshBuffPosition(VOID);
 
 	VOID	SetBuffRect(int nIconSize, int nBuffPerRowCnt);
 
@@ -144,13 +145,14 @@ public:
 	//! Enumuration
 	enum ICONSIZE	{ SMALL_ICONSIZE = 16, NORMAL_ICONSIZE = 20 };
 	enum ORIGIN		{ SOBBUFF, FAKEBUFF };
+	enum LAYOUTMODE	{ LAYOUT_LEGACY, LAYOUT_HUD };
 		
 	//! Contructor & Destructor
 	CBuffDispGui(VOID);
 	~CBuffDispGui(VOID);
 
 	//! Operation
-	VOID	Create(BYTE byShowBuffFlag, ICONSIZE eIconSize, RwInt32 nOffsetX, RwInt32 nOffsetY, eDialogType eDlgType, ORIGIN eOrigin = SOBBUFF );
+	VOID	Create(BYTE byShowBuffFlag, ICONSIZE eIconSize, RwInt32 nOffsetX, RwInt32 nOffsetY, eDialogType eDlgType, ORIGIN eOrigin = SOBBUFF, LAYOUTMODE eLayout = LAYOUT_LEGACY );
 	VOID	Destroy(VOID);
 
 	VOID	Update( RwReal fElapsedTime );
@@ -165,6 +167,8 @@ public:
 	RwBool	IsShow() { return m_bShow; }
 
 	void	UpdateBarLocation();
+	void	SetHudLayout( const CRectangle& rtSelfBuffContainer, const CRectangle& rtDebuffContainer );
+	void	SetLayoutMode( LAYOUTMODE eLayout );
 	
 protected:
 	//! Implementation
@@ -173,6 +177,7 @@ protected:
 	VOID	BuffUnregisterProc(VOID);
 	VOID	RegisterBuffToSlot( VOID* pBuff, eBUFF_TYPE eBuffAttrType, CBuff::TYPE eBuffOriginType, RwInt32 nIndex );
 	VOID	FitBuffBarRect( RwInt32 nBlessBuffCnt, RwInt32 nCurseBuffCnt, int nSubBuffCnt );
+	VOID	ApplyHudLayout(VOID);
 
 	CBuffDispBar*	GetBuffDispBar(BYTE byBuffBar);
 
@@ -196,6 +201,11 @@ protected:
 
 	RwBool			m_bShow;
 	RwBool			m_bEnable; // is this required?
+
+	LAYOUTMODE		m_eLayout;
+	RwBool			m_bHasHudLayout;
+	CRectangle		m_rtHudSelfBuff;
+	CRectangle		m_rtHudDebuff;
 };
 
 #endif//__BUFF_DISP_OBJECT_H__

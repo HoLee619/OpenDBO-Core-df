@@ -29,6 +29,12 @@
 #define PET_SLOT_TOOLTIP_OFFSET_X   5
 #define PET_SLOT_TOOLTIP_OFFSET_Y   -5
 
+// Phase 7 HUD layout: 1024x768 baseline, above the status cluster.
+#define PET_SKILL_HUD_BASE_WIDTH    1024
+#define PET_SKILL_HUD_BASE_HEIGHT   768
+#define PET_SKILL_HUD_POS_X         422
+#define PET_SKILL_HUD_POS_Y         530
+
 CPetSkillWindowGui* CPetSkillWindowGui::m_pInstance = NULL;
 
 CPetSkillWindowGui::CPetSkillWindowGui()
@@ -195,6 +201,17 @@ void CPetSkillWindowGui::HandleEvents( RWS::CMsg &pMsg )
 		else
 			GetDialogManager()->CloseDialog( DIALOG_PET_SKILL_SLOT );
     }    
+}
+
+void CPetSkillWindowGui::PositionHud( RwInt32 nScreenWidth, RwInt32 nScreenHeight )
+{
+    if( !m_pThis )
+        return;
+
+    RwInt32 nOffsetX = ( nScreenWidth - PET_SKILL_HUD_BASE_WIDTH ) / 2;
+    RwInt32 nOffsetY = nScreenHeight - PET_SKILL_HUD_BASE_HEIGHT;
+    m_pThis->SetPosition( nOffsetX + PET_SKILL_HUD_POS_X, nOffsetY + PET_SKILL_HUD_POS_Y );
+    UpdateSummonBarLayout();
 }
 
 void CPetSkillWindowGui::AdjustDialog()
@@ -448,12 +465,21 @@ VOID CPetSkillWindowGui::OnMouseEnter(gui::CComponent* pComponent)
 
 VOID CPetSkillWindowGui::OnMove( RwInt32 iOldX, RwInt32 iOldY )
 {
-	CNtlPLGui* pQuickSlotGui = GetDialogManager()->GetDialog(DIALOG_QUICKSLOT);
-	CRectangle rect = pQuickSlotGui->GetPosition();
-	RwInt32 nPosX = rect.left;
-	RwInt32 nPosY = rect.top - 38;
+	UpdateSummonBarLayout();
+}
 
-	m_surFocus.SetRectWH(nPosX, nPosY, NTL_ITEM_ICON_SIZE, NTL_ITEM_ICON_SIZE);        
+void CPetSkillWindowGui::UpdateSummonBarLayout()
+{
+	if( !m_pThis )
+		return;
+
+	// The focus and skill surfaces are painted in screen coordinates by OnPaint().
+	// Anchor them to this dialog, not to the split QuickSlot dialog.
+	CRectangle rect = m_pThis->GetScreenRect();
+	RwInt32 nPosX = rect.left;
+	RwInt32 nPosY = rect.top;
+
+	m_surFocus.SetRectWH(nPosX, nPosY, NTL_ITEM_ICON_SIZE, NTL_ITEM_ICON_SIZE);
 	for(RwInt32 i = 0; i < SUMMON_PET_MAX_SKILL; ++i)
 	{
 		RwInt32 nX = nPosX + (i + 1) * 35;
@@ -484,20 +510,39 @@ void CPetSkillWindowGui::SetSkillIcon()
 
     CNtlSobPet* pSobPet = (CNtlSobPet*)GetNtlSobManager()->GetSobObject(m_uiSummonPetID);
     if(!pSobPet)
+    {
+        for(RwInt32 i = 0; i < SUMMON_PET_MAX_SKILL; ++i)
+        {
+            m_pSobSkillIcon[i] = NULL;
+            m_surSummonSkill[i].UnsetTexture();
+        }
         return;
+    }
+
+    CNtlPetSkillContainer* pSkillContainer = pSobPet->GetSkillContainer();
+    if(!pSkillContainer)
+    {
+        for(RwInt32 i = 0; i < SUMMON_PET_MAX_SKILL; ++i)
+        {
+            m_pSobSkillIcon[i] = NULL;
+            m_surSummonSkill[i].UnsetTexture();
+        }
+        return;
+    }
 
     for(RwInt32 i = 0; i < SUMMON_PET_MAX_SKILL; ++i)
     {
-        CNtlSobSkill* pSobSkill = pSobPet->GetSkillContainer()->GetSkill(i);
-        if(!pSobSkill)
+        CNtlSobSkill* pSobSkill = pSkillContainer->GetSkill(i);
+        CNtlSobIcon* pSobIcon = pSobSkill ? pSobSkill->GetIcon() : NULL;
+        if(!pSobIcon || !pSobIcon->GetImage())
 		{
 			m_pSobSkillIcon[i] = NULL;
 			m_surSummonSkill[i].UnsetTexture();
             continue;
 		}
 
-        m_pSobSkillIcon[i] = pSobSkill->GetIcon();
-        m_surSummonSkill[i].SetTexture(reinterpret_cast<gui::CTexture*>(m_pSobSkillIcon[i]->GetImage()));
+        m_pSobSkillIcon[i] = pSobIcon;
+        m_surSummonSkill[i].SetTexture(reinterpret_cast<gui::CTexture*>(pSobIcon->GetImage()));
     }
 }
 

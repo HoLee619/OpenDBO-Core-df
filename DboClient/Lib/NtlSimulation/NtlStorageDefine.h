@@ -177,6 +177,7 @@ typedef struct _SMemoryQuestData
 #define dSTORAGE_ETC_MOUSE_DASH					6005	// ���콺 ��� ����
 #define dSTORAGE_ETC_MOUSE_FOV					6006
 #define dSTORAGE_ETC_MOUSE_VIEW_POINT			6007
+#define dSTORAGE_ETC_REDESIGNED_HUD				6008	// Enable redesigned HUD layout
 
 // Chatting
 #define dSTORAGE_CHAT_INPUTMODE					7000	// 채팅창 입력모드

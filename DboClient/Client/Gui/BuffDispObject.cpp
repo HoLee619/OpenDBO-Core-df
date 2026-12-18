@@ -254,7 +254,20 @@ VOID CBuffDispBar::Create( RwInt32 nBuffCount, eDialogType eDlgType, RwInt32 nIc
 
 	m_nBuffCnt = nBuffCount;
 
+	if (nBuffCount <= 0)
+	{
+		m_ppArrBuff = NULL;
+		m_nBuffPerRowCnt = 0;
+		m_eDlgType = eDlgType;
+		m_pDialog = NTL_NEW gui::CDialog( CRectangle( 0, 0, 0, 0 ), GetNtlGuiManager()->GetGuiManager(), GetNtlGuiManager()->GetSurfaceManager() );
+		NTL_ASSERT( m_pDialog, "CBuffDispBar::Create : m_pDialog is not allocated, Not enough Memory!" );
+		NTL_RETURNVOID();
+	}
+
 	m_ppArrBuff = NTL_NEW CBuff*[nBuffCount];
+
+	for (int i = 0; i < nBuffCount; i++)
+		m_ppArrBuff[i] = NULL;
 
 	if( eBuffOrigin == CBuffDispGui::SOBBUFF )
 	{
@@ -306,17 +319,27 @@ VOID CBuffDispBar::Destroy(VOID)
 
 VOID CBuffDispBar::Update( RwReal fElapsedTime )
 {
+	if (m_ppArrBuff == NULL)
+		return;
+
 	for(int i = 0 ; i < m_nBuffCnt ; i++)
 	{
-		m_ppArrBuff[i]->Update( fElapsedTime );
+		if (m_ppArrBuff[i])
+			m_ppArrBuff[i]->Update( fElapsedTime );
 	}
 }
 
 VOID CBuffDispBar::SetBuff( VOID* pSobBuff, CBuff::TYPE eType, RwInt32 nSlot )
 {
-	if (nSlot >= m_nBuffCnt)
+	if (m_ppArrBuff == NULL || nSlot < 0 || nSlot >= m_nBuffCnt)
 	{
 		DBO_WARNING_MESSAGE("Invalid buff index, max count : " << m_nBuffCnt << ", current index : " << nSlot);
+		return;
+	}
+
+	if (m_ppArrBuff[nSlot] == NULL)
+	{
+		DBO_WARNING_MESSAGE("Buff slot is not allocated, index : " << nSlot);
 		return;
 	}
 
@@ -359,10 +382,24 @@ VOID CBuffDispBar::RefreshInfoWnd(VOID)
 	
 }
 
+VOID CBuffDispBar::RefreshBuffPosition(VOID)
+{
+	if (m_pDialog && m_ppArrBuff)
+	{
+		CRectangle rtScreen = m_pDialog->GetScreenRect();
+
+		for (int i = 0; i < m_nBuffCnt; ++i)
+			if (m_ppArrBuff[i])
+				m_ppArrBuff[i]->SetMove(rtScreen.left, rtScreen.top);
+	}
+}
+
 VOID CBuffDispBar::SetBuffRect( int nIconSize, int nBuffPerRowCnt)
 {
 	int nCount = nBuffPerRowCnt;
-	if (nCount >= m_nBuffCnt)
+	if (nCount < 0)
+		nCount = 0;
+	if (m_nBuffCnt > 0 && nCount > m_nBuffCnt)
 		nCount = m_nBuffCnt;
 
 	m_nBuffPerRowCnt = nCount;
@@ -380,8 +417,14 @@ VOID CBuffDispBar::SetBuffRect( int nIconSize, int nBuffPerRowCnt)
 
 	int nRow, nCol;
 
+	if (m_ppArrBuff == NULL)
+		return;
+
 	for( int i = 0 ; i < m_nBuffCnt ; i++)
 	{
+		if (m_ppArrBuff[i] == NULL)
+			continue;
+
 		if (nCount)
 		{
 			nCol = i / nCount;
@@ -399,7 +442,7 @@ VOID CBuffDispBar::SetBuffRect( int nIconSize, int nBuffPerRowCnt)
 
 int CBuffDispBar::GetColumn()
 {
-	if (m_nBuffPerRowCnt == 0)
+	if (m_ppArrBuff == NULL || m_nBuffCnt <= 0 || m_nBuffPerRowCnt <= 0)
 		return 0;
 
 	int nColCnt = m_nBuffCnt / m_nBuffPerRowCnt;
@@ -411,7 +454,7 @@ int CBuffDispBar::GetColumn()
 
 	while (nColCnt != 0)
 	{
-		if (nIndex < m_nBuffCnt)
+		if (nIndex >= 0 && nIndex < m_nBuffCnt)
 		{
 			CBuff* pBuff = m_ppArrBuff[nIndex];
 			if (pBuff)
@@ -494,9 +537,13 @@ VOID CBuffDispBar::OnMove( RwInt32 nX, RwInt32 nY )
 
 VOID CBuffDispBar::OnPaint(VOID)
 {
+	if (m_ppArrBuff == NULL)
+		return;
+
 	for( RwInt32 i = 0 ; i < m_nBuffCnt ; ++i )
 	{
-		m_ppArrBuff[i]->Render();
+		if (m_ppArrBuff[i])
+			m_ppArrBuff[i]->Render();
 	}
 	
 }
@@ -508,13 +555,16 @@ VOID CBuffDispBar::OnPaint(VOID)
 CBuffDispGui::CBuffDispGui(VOID)
 : m_byShowBuffFlag(0), m_eIconSize( NORMAL_ICONSIZE ),
   m_nOffsetX( 0 ), m_nOffsetY( 0 ), m_fUpdateInfoTime( 0.0f ),
-  m_bEnable( FALSE ), m_bShow(FALSE)
+  m_bEnable( FALSE ), m_bShow(FALSE),
+  m_eLayout( LAYOUT_LEGACY ), m_bHasHudLayout( FALSE )
 {
 	m_pBuffDisplayBless = NULL;
 	m_pBuffDisplayCurse = NULL;
 	m_pBuffDisplaySub = NULL;
 	m_hOwnerSerial = INVALID_SERIAL_ID;
 	m_pBuffContainer = NULL;
+	m_rtHudSelfBuff.SetRectWH( 0, 0, 0, 0 );
+	m_rtHudDebuff.SetRectWH( 0, 0, 0, 0 );
 }
 
 CBuffDispGui::~CBuffDispGui(VOID)
@@ -522,7 +572,7 @@ CBuffDispGui::~CBuffDispGui(VOID)
 	Destroy();
 }
 
-VOID CBuffDispGui::Create(BYTE byShowBuffFlag, CBuffDispGui::ICONSIZE eIconSize, RwInt32 nOffsetX, RwInt32 nOffsetY, eDialogType eDlgType, ORIGIN eOrigin )
+VOID CBuffDispGui::Create(BYTE byShowBuffFlag, CBuffDispGui::ICONSIZE eIconSize, RwInt32 nOffsetX, RwInt32 nOffsetY, eDialogType eDlgType, ORIGIN eOrigin, LAYOUTMODE eLayout )
 {
 	NTL_FUNCTION( "CBuffDispGui::Create" );
 
@@ -533,6 +583,8 @@ VOID CBuffDispGui::Create(BYTE byShowBuffFlag, CBuffDispGui::ICONSIZE eIconSize,
 	m_nOffsetY = nOffsetY;
 	m_eDlgType = eDlgType;
 	m_eOrigin = eOrigin;
+	m_eLayout = eLayout;
+	m_bHasHudLayout = FALSE;
 
 	if (BIT_FLAG_TEST(byShowBuffFlag, MAKE_BIT_FLAG(BUFF_TYPE_BLESS)))
 	{
@@ -548,6 +600,8 @@ VOID CBuffDispGui::Create(BYTE byShowBuffFlag, CBuffDispGui::ICONSIZE eIconSize,
 		m_pBuffDisplayCurse->Create(NTL_MAX_CURSE_BUFF_CHARACTER_HAS, eDlgType, eIconSize, eOrigin);
 	}
 
+	// The Sub bar always exists so a live HUD-mode change can restore the original
+	// item-buff bar. In HUD layout it is hidden and item buffs use the self-buff bar.
 	if (BIT_FLAG_TEST(byShowBuffFlag, MAKE_BIT_FLAG(BUFF_TYPE_SUB)))
 	{
 		m_pBuffDisplaySub = new CBuffDispBar(BUFF_TYPE_SUB);
@@ -650,6 +704,18 @@ VOID CBuffDispGui::ClearBuff(VOID)
 
 VOID CBuffDispGui::SetMove( CRectangle& rtScreen )
 {
+	if (m_eLayout == LAYOUT_HUD)
+	{
+		ApplyHudLayout();
+
+		SetBuffAll(m_hOwnerSerial);
+
+		if (m_pBuffContainer)
+			BuffRegisterProc(m_pBuffContainer);
+
+		return;
+	}
+
 	int nBuffPerRowCnt = 0;
 
 	if (m_eDlgType == DIALOG_HP || m_eDlgType == DIALOG_TARGER_UI)
@@ -663,6 +729,8 @@ VOID CBuffDispGui::SetMove( CRectangle& rtScreen )
 		{
 			int nTemp = pDestGui->GetPosition().left - ((bIsHpDialog == true) ? 18 : 0) - m_nOffsetX;
 			nBuffPerRowCnt = (nTemp - pCurGui->GetPosition().right) / (m_eIconSize + BUFF_ROW_MARGIN);
+			if (nBuffPerRowCnt < 0)
+				nBuffPerRowCnt = 0;
 		}
 	}
 
@@ -676,7 +744,7 @@ VOID CBuffDispGui::SetMove( CRectangle& rtScreen )
 		nOffsetBonus = (m_pBuffDisplayBless->GetColumn() + 1) * (m_eIconSize + BUFF_COL_MARGIN);
 	}
 
-	if (m_pBuffDisplayCurse)
+	if (m_pBuffDisplayCurse && m_pBuffDisplayBless)
 	{
 		m_pBuffDisplayCurse->SetBuffRect(m_eIconSize, nBuffPerRowCnt);
 		m_pBuffDisplayCurse->SetMove(rtScreen.right + m_nOffsetX, nOffsetBonus + rtScreen.top + m_nOffsetY);
@@ -705,20 +773,49 @@ VOID CBuffDispGui::Show( bool bShow )
 		m_pBuffDisplayCurse->Show(bShow);
 
 	if (m_pBuffDisplaySub)
-		m_pBuffDisplaySub->Show(bShow);
+		m_pBuffDisplaySub->Show( bShow && m_eLayout != LAYOUT_HUD );
 
 	m_bShow = bShow;
 }
 
+void CBuffDispGui::SetLayoutMode( LAYOUTMODE eLayout )
+{
+	if( m_eLayout == eLayout )
+		return;
+
+	m_eLayout = eLayout;
+
+	if( m_hOwnerSerial != INVALID_SERIAL_ID )
+		SetBuffAll( m_hOwnerSerial );
+
+	if( eLayout == LAYOUT_HUD )
+		ApplyHudLayout();
+	else
+		UpdateBarLocation();
+
+	if( m_pBuffDisplayBless )
+		m_pBuffDisplayBless->Show( m_bShow );
+	if( m_pBuffDisplayCurse )
+		m_pBuffDisplayCurse->Show( m_bShow );
+	if( m_pBuffDisplaySub )
+		m_pBuffDisplaySub->Show( m_bShow && m_eLayout != LAYOUT_HUD );
+}
+
 void CBuffDispGui::UpdateBarLocation()
 {
-	if (m_pBuffDisplayCurse)
+	if (m_eLayout == LAYOUT_HUD)
+	{
+		ApplyHudLayout();
+		return;
+	}
+
+	if (m_pBuffDisplayCurse && m_pBuffDisplayBless)
 	{
 		CRectangle rect = m_pBuffDisplayBless->GetDialog()->GetScreenRect();
 
 		m_pBuffDisplayCurse->SetMove(rect.left, rect.bottom + BUFF_COL_MARGIN);
 	}
-	if (m_pBuffDisplaySub)
+	if (m_pBuffDisplaySub && m_pBuffDisplayCurse)
 	{
 		CRectangle rect = m_pBuffDisplayCurse->GetDialog()->GetScreenRect();
 
@@ -749,7 +846,9 @@ VOID CBuffDispGui::BuffRegisterProc( CNtlBuffContainer* pBuffContainer )
 		{
 			eBuffType = CBuff::TYPE_ITEM;
 
-			eBuffAttrType = BUFF_TYPE_SUB;
+			// Item buffs are positive effects on the player. The split HUD layout shows
+			// them with the other self-buffs above the HP bar.
+			eBuffAttrType = (m_eLayout == LAYOUT_HUD) ? BUFF_TYPE_BLESS : BUFF_TYPE_SUB;
 		}
 
 		if( eBuffAttrType == BUFF_TYPE_BLESS)
@@ -819,7 +918,7 @@ VOID CBuffDispGui::BuffRegisterProc(CNtlFakeBuffContainer* pFakeBuffContainer)
 		else if (pFakeBuff->eType == DBO_OBJECT_SOURCE_ITEM)
 		{
 			eBuffType = CBuff::TYPE_ITEM;
-			eBuffAttrType = BUFF_TYPE_SUB;
+			eBuffAttrType = (m_eLayout == LAYOUT_HUD) ? BUFF_TYPE_BLESS : BUFF_TYPE_SUB;
 		}
 
 		if (eBuffAttrType == BUFF_TYPE_BLESS)
@@ -924,6 +1023,40 @@ VOID CBuffDispGui::FitBuffBarRect( RwInt32 nBlessBuffCnt, RwInt32 nCurseBuffCnt,
 	{
 		int nHeight = m_pBuffDisplaySub->GetColumn() + 1;
 		m_pBuffDisplaySub->SetSize(m_pBuffDisplaySub->GetBuffPerRowCnt() * (m_eIconSize + BUFF_ROW_MARGIN), (m_eIconSize + BUFF_COL_MARGIN) * nHeight);
+	}
+}
+
+VOID CBuffDispGui::SetHudLayout( const CRectangle& rtSelfBuffContainer, const CRectangle& rtDebuffContainer )
+{
+	m_rtHudSelfBuff = rtSelfBuffContainer;
+	m_rtHudDebuff = rtDebuffContainer;
+	m_bHasHudLayout = TRUE;
+	ApplyHudLayout();
+}
+
+VOID CBuffDispGui::ApplyHudLayout(VOID)
+{
+	if (m_eLayout != LAYOUT_HUD || !m_bHasHudLayout)
+		return;
+
+	const int nBuffPerRowCnt = 8;
+	const int nGridWidth = nBuffPerRowCnt * (m_eIconSize + BUFF_ROW_MARGIN) - BUFF_ROW_MARGIN;
+	const int nGridHeight = 2 * (m_eIconSize + BUFF_COL_MARGIN) - BUFF_COL_MARGIN;
+
+	// Self-buffs (bless + item buffs): anchored to the bottom-right of the left container, above the HP bar.
+	if (m_pBuffDisplayBless)
+	{
+		m_pBuffDisplayBless->SetBuffRect(m_eIconSize, nBuffPerRowCnt);
+		m_pBuffDisplayBless->SetMove(m_rtHudSelfBuff.right - nGridWidth, m_rtHudSelfBuff.bottom - nGridHeight);
+		m_pBuffDisplayBless->RefreshBuffPosition();
+	}
+
+	// Received debuffs (curse): anchored to the bottom-left of the right container, above the EP bar.
+	if (m_pBuffDisplayCurse)
+	{
+		m_pBuffDisplayCurse->SetBuffRect(m_eIconSize, nBuffPerRowCnt);
+		m_pBuffDisplayCurse->SetMove(m_rtHudDebuff.left, m_rtHudDebuff.bottom - nGridHeight);
+		m_pBuffDisplayCurse->RefreshBuffPosition();
 	}
 }
 

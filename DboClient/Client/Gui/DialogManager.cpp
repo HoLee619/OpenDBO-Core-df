@@ -45,6 +45,9 @@
 #include "SmithyGui.h"
 #include "PetStatusBarGui.h"
 #include "PetSkillWindowGui.h"
+#include "QuickSlotGui.h"
+#include "HpGui.h"
+#include "DboLogic.h"
 #include "AltarGui.h"
 #include "DBCRewardGUI.h"
 #include "ChatBalloonManager.h"
@@ -782,11 +785,27 @@ VOID CDialogManager::LocationDialogs(RwInt32 iWidth, RwInt32 iHeight)
 	if (pGui)
 		pGui->SetPosition(iWidth - 10 - pGui->GetWidth(), iY - pGui->GetHeight() - 11);
 	
+	RwBool bRedesignedHud = Logic_IsRedesignedHudEnabled();
+
 	pGui = GetDialog(DIALOG_EXP);
 	if( pGui )
 	{
+		if( bRedesignedHud )
+		{
+			// EXP bar stays centred under the HUD composition (prototype centre x=490, top y=750 at 1024x768).
+			RwInt32 nHudOffsetX = ( iWidth - 1024 ) / 2;
+			RwInt32 nHudOffsetY = iHeight - 768;
+			pGui->SetPosition( nHudOffsetX + 490 - pGui->GetWidth() / 2, nHudOffsetY + 750 );
+		}
+		else
+		{
+			// Original layout.
+			iY = iHeight - pGui->GetHeight() - dDIALOG_CLEINT_EDGE_GAP;
+			pGui->SetPosition(iX - pGui->GetWidth() + 7, iY);
+		}
+
+		// Keep the following bottom-right dialogs at their original offsets.
 		iY = iHeight - pGui->GetHeight() - dDIALOG_CLEINT_EDGE_GAP;
-		pGui->SetPosition(iX - pGui->GetWidth() + 7, iY);
 	}
 	
 	iX -= 38;
@@ -803,9 +822,18 @@ VOID CDialogManager::LocationDialogs(RwInt32 iWidth, RwInt32 iHeight)
 	pGui = GetDialog(DIALOG_QUICKSLOT);
 	if( pGui )
 	{
-		iX -= pGui->GetWidth() + 4;
-		iY -= (pGui->GetHeight() - GetDialog(DIALOG_BAGSLOT)->GetHeight());
-		pGui->SetPosition(iX, iY);
+		if( bRedesignedHud )
+		{
+			// Split HUD skill bar: two 6-column groups flank the status cluster.
+			static_cast<CQuickSlotGui*>(pGui)->PositionHudSplit( iWidth, iHeight );
+		}
+		else
+		{
+			// Original layout.
+			iX -= pGui->GetWidth() + 4;
+			iY -= (pGui->GetHeight() - GetDialog(DIALOG_BAGSLOT)->GetHeight());
+			pGui->SetPosition(iX, iY);
+		}
 	}
 
 	pGui = GetDialog(DIALOG_WORLDMAP);
@@ -833,10 +861,21 @@ VOID CDialogManager::LocationDialogs(RwInt32 iWidth, RwInt32 iHeight)
 	pGui = GetDialog(DIALOG_PET_SKILL_SLOT);
     if(pGui)
     {
-		CNtlPLGui* pQuickSlotGui = GetDialogManager()->GetDialog(DIALOG_QUICKSLOT);
-		rect = pQuickSlotGui->GetPosition();
-
-		pGui->SetPosition(rect.left, rect.top - 38);
+		if( bRedesignedHud )
+		{
+			// Phase 7: the Pet/Summon skill bar has its own HUD region above the status cluster.
+			static_cast<CPetSkillWindowGui*>(pGui)->PositionHud(iWidth, iHeight);
+		}
+		else
+		{
+			// Original layout: sits above the quick slot dialog.
+			CNtlPLGui* pQuickSlotGui = GetDialogManager()->GetDialog(DIALOG_QUICKSLOT);
+			if( pQuickSlotGui )
+			{
+				rect = pQuickSlotGui->GetPosition();
+				pGui->SetPosition(rect.left, rect.top - 38);
+			}
+		}
     }
 
     // NPC Portal Dialog
@@ -990,6 +1029,19 @@ VOID CDialogManager::LocationDialogs(RwInt32 iWidth, RwInt32 iHeight)
 
 	m_iOldWidth		= iWidth;
 	m_iOldHeight	= iHeight;
+}
+
+VOID CDialogManager::ApplyHudMode(RwBool bRedesignedHud)
+{
+	CNtlPLGui* pGui = GetDialog(DIALOG_HP);
+	if( pGui )
+		static_cast<CHpGui*>(pGui)->ApplyHudMode(bRedesignedHud);
+
+	pGui = GetDialog(DIALOG_QUICKSLOT);
+	if( pGui )
+		static_cast<CQuickSlotGui*>(pGui)->ApplyHudMode(bRedesignedHud);
+
+	LocationDialogs( GetDboGlobal()->GetScreenWidth(), GetDboGlobal()->GetScreenHeight() );
 }
 
 VOID CDialogManager::Locate_AutoPosition(RwInt32 iWidth, RwInt32 iHeight)

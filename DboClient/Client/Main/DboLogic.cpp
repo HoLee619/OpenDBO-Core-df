@@ -2881,6 +2881,15 @@ void Logic_LoadGameOption(void)
 	GetNtlStorageManager()->Load( eNTL_STORAGE_GROUP_GAMEINFO, str.c_str() );
 }
 
+RwBool Logic_IsRedesignedHudEnabled(void)
+{
+	CNtlStorageManager* pStorage = GetNtlStorageManager();
+	if( !pStorage )
+		return TRUE;
+
+	return pStorage->GetBoolData( dSTORAGE_ETC_REDESIGNED_HUD );
+}
+
 /**
 * \brief eNTL_STORAGE_GROUP_GAMEINFO 관련 옵션들을 저장한다.
 */

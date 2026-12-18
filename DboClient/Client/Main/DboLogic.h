@@ -269,6 +269,9 @@ void Logic_SaveSystemOption(void);
 void Logic_LoadGameOption(void);
 void Logic_SaveGameOption(void);
 
+// HUD layout mode (Option -> Game -> Other -> Enable Redesigned HUD).
+RwBool Logic_IsRedesignedHudEnabled(void);
+
 void Logic_LoadCharacterOption(void);
 void Logic_SaveCharacterOption(void);
 

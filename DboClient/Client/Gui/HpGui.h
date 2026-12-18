@@ -35,6 +35,9 @@ private:
 	gui::CStaticBox*	m_sttLevel;
 	gui::CStaticBox*	m_sttHp;
 	gui::CStaticBox*	m_sttMp;	
+	gui::CPanel*		m_ppnlBack;
+	gui::CPanel*		m_ppnlHpBack;
+	gui::CPanel*		m_ppnlEpBack;
 	gui::CPanel*		m_ppnlRpBack;
 	gui::CPanel*		m_ppnlRpBallBack;
 	gui::CButton*		m_pbtnAvatar;
@@ -86,6 +89,20 @@ private:
 	gui::CPanel* m_pnlWeight;
 	RwUInt8		 m_byWeightLevel;
 
+	// HUD status cluster portrait frame
+	gui::CPanel* m_pnlPortraitFrame;
+
+	// Snapshot of the original HP.frm layout so legacy mode restores it exactly.
+	struct SOriginalChildRect
+	{
+		gui::CComponent* pComponent;
+		CRectangle rtRect;
+	};
+	SOriginalChildRect m_aOriginalChildRects[24];
+	RwInt32 m_nOriginalChildRectCount;
+	CRectangle m_rtOriginalDialog;
+	RwBool m_bRedesignedHud;
+
 	stINFOWND_BATTLEATTR	m_sBattleAttr;
 	// RP Gauge
 	RwReal	m_fCurrentRPChargingTime;
@@ -100,6 +117,7 @@ private:
 	CBuffDispGui*	m_pBuff;
 
 	bool			m_bIsWorldAirPossible; // check if current world allows flying
+	bool			m_bInClusterLayout;
 
 	TYPE_AIR_COLOR	m_eAirColor;
 	CSurfaceGui		m_surMidAir;
@@ -125,6 +143,7 @@ public:
 	void UpdateBeforeCamera(RwReal fElapsed);
 
 	RwInt32 SwitchDialog(bool bOpen);
+	void	ApplyHudMode(RwBool bRedesignedHud);
 
 	RwBool IsMouseOnAvatar(VOID);	
 
@@ -135,6 +154,9 @@ private:
 //! Implement
 	VOID	SetRPValue( RwInt32 nValue, RwInt32 nMaxValue );
 	VOID	SetMaxRPBall( RwInt32 nMaxRPBall );
+	void	LayoutStatusCluster();
+	void	SnapshotOriginalLayout();
+	void	ApplyHudPresentation();
 
 	void	SetAirGuiPosition();
 	void	UpdateAir();

@@ -893,10 +893,27 @@ RwBool COptionETC::Create(COptionWindowGui* pOptionWindow)
 
 	m_pExQuickSlotLockOn = (gui::CButton*)GetComponent("btnETCExQuickSlotLockOn");
 	m_pExQuickSlotLockOff = (gui::CButton*)GetComponent("btnETCExQuickSlotLockOff");
-	SetComponentGroup(7, GetDisplayStringManager()->GetString( "DST_OPTION_ETC_EX_QUICKSLOT_LOCK" ),
-		GetDisplayStringManager()->GetString("DST_OPTION_TOOLTIP_QUICKSLOT_LOCK" ),
+		SetComponentGroup(7, GetDisplayStringManager()->GetString( "DST_OPTION_ETC_EX_QUICKSLOT_LOCK" ),
+		GetDisplayStringManager()->GetString( "DST_OPTION_TOOLTIP_QUICKSLOT_LOCK" ),
 		GetComponent("stbMiddle8"), m_pExQuickSlotLockOn, m_pExQuickSlotLockOff, NULL );
-	SetComponentOnOff(&m_onoffExQuickslotLock, m_pExQuickSlotLockOn, m_pExQuickSlotLockOff );
+	SetComponentOnOff(&m_onoffExQuickslotLock, m_pExQuickSlotLockOn, m_pExQuickSlotLockOff);
+
+	m_pRedesignedHudOn = (gui::CButton*)GetComponent("btnETCRedesignHudOn");
+	m_pRedesignedHudOff = (gui::CButton*)GetComponent("btnETCRedesignHudOff");
+	gui::CComponent* pStbRedesignedHud = GetComponent("stbETCRedesignHud");
+
+	if (m_pRedesignedHudOn && m_pRedesignedHudOff && pStbRedesignedHud)
+	{
+		SetComponentGroup(8, GetDisplayStringManager()->GetString( "DST_OPTION_ETC_REDESIGNED_HUD" ),
+			GetDisplayStringManager()->GetString( "DST_OPTION_TOOLTIP_REDESIGNED_HUD" ),
+			pStbRedesignedHud, m_pRedesignedHudOn, m_pRedesignedHudOff, NULL );
+		SetComponentOnOff(&m_onoffRedesignedHud, m_pRedesignedHudOn, m_pRedesignedHudOff);
+	}
+	else
+	{
+		DBO_ASSERT(FALSE, "COptionETC::Create: missing redesigned HUD option control(s)");
+	}
+
 
 	m_slotClickedWindowMoveDefault = m_pWindowMoveDefault->SigClicked().Connect( this, &COptionETC::OnClickedBtnWindowMoveDefault );
 	m_slotDashSliderMoved = m_pScbMouseDash->SigSliderMoved().Connect( this, &COptionETC::OnMouseDashChanged );
@@ -924,6 +941,7 @@ void COptionETC::OnInit()
 	SetOnOff(&m_onoffExQuickslot1, GetExQuickSlot1OnOff());
 	SetOnOff(&m_onoffExQuickslot2, GetExQuickSlot2OnOff());
 	SetOnOff(&m_onoffExQuickslotLock, GetQuickSlotLockOnOff());
+	SetOnOff(&m_onoffRedesignedHud, GetRedesignedHudOnOff());
 }
 
 void COptionETC::OnReset()
@@ -935,6 +953,7 @@ void COptionETC::OnReset()
 	SetOnOff(&m_onoffExQuickslot1, GetNtlStorageMTContainer()->GetDefaultBool( dSTORAGE_ETC_EX_QUICKSLOT1 ) );
 	SetOnOff(&m_onoffExQuickslot2, GetNtlStorageMTContainer()->GetDefaultBool( dSTORAGE_ETC_EX_QUICKSLOT2 ) );
 	SetOnOff(&m_onoffExQuickslotLock, GetNtlStorageMTContainer()->GetDefaultBool( dSTORAGE_ETC_QUICKSLOT_LOCK ));
+	SetOnOff(&m_onoffRedesignedHud, GetNtlStorageMTContainer()->GetDefaultBool( dSTORAGE_ETC_REDESIGNED_HUD ));
 }
 
 void COptionETC::OnOk()
@@ -946,6 +965,7 @@ void COptionETC::OnOk()
 	SetExQuickSlot1OnOff( m_onoffExQuickslot1.bValue );
 	SetExQuickSlot2OnOff( m_onoffExQuickslot2.bValue );
 	SetQuickSlotLockOnOff( m_onoffExQuickslotLock.bValue );
+	SetRedesignedHudOnOff( m_onoffRedesignedHud.bValue );
 
 	CNtlSLEventGenerator::QuickSlotGuiMode( m_onoffExQuickslot1.bValue, m_onoffExQuickslot2.bValue );
 	CNtlSLEventGenerator::QuickSlotLockMode( m_onoffExQuickslotLock.bValue );
@@ -1108,5 +1128,19 @@ void COptionETC::SetQuickSlotLockOnOff( RwBool bOnOff )
 RwBool COptionETC::GetQuickSlotLockOnOff()
 {
 	return GetNtlStorageManager()->GetBoolData( dSTORAGE_ETC_QUICKSLOT_LOCK );
+}
+
+void COptionETC::SetRedesignedHudOnOff( RwBool bOnOff )
+{
+	GetNtlStorageManager()->SetData( dSTORAGE_ETC_REDESIGNED_HUD, B2b(bOnOff) );
+
+	// Apply the saved mode without a restart. DialogManager re-lays out the
+	// existing HUD dialogs and restores or reapplies their native layouts.
+	GetDialogManager()->ApplyHudMode( bOnOff );
+}
+
+RwBool COptionETC::GetRedesignedHudOnOff()
+{
+	return GetNtlStorageManager()->GetBoolData( dSTORAGE_ETC_REDESIGNED_HUD );
 }
 

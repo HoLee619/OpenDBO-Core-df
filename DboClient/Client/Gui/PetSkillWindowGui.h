@@ -47,6 +47,7 @@ public:
     static  void                DeleteInstance();
 
     void    AdjustDialog();                                     ///< UI의 위치를 결정한다.
+    void    PositionHud(RwInt32 nScreenWidth, RwInt32 nScreenHeight); ///< Phase 7: layout in own HUD region.
     void    SetPetID(RwUInt32 uiSerialID, EPetType ePetType);   ///< 소환한 Pet의 Serial ID를 설정한다.
     void    SetTransformCancel(RwBool bEnable);                 ///< 변신 취소 아이콘을 표시한다.
     void    UpdatePetInfo();                                    ///< pet의 정보를 Update하고 표시한다.
@@ -66,6 +67,7 @@ protected:
     VOID	OnMouseMove(RwInt32 nFlags, RwInt32 nX, RwInt32 nY);
     VOID	OnMouseDialogLeave(gui::CComponent* pComponent);
 
+    void    UpdateSummonBarLayout();                            ///< Phase 7: place focus and skill icons over this dialog.
     void    SetSkillIcon();                                     ///< 스킬 아이콘의 텍스쳐를 설정한다.
     void    UpdateSkillIcon(RwReal fElapsedTime);               ///< 스킬 아이콘의 상태(쿨타임) 이펙트를 업데이트한다.
 

@@ -46,6 +46,10 @@
 
 #define PCSTATUS_UPDATE_INFOWND_TIME	1.0f
 
+// Phase 7 temporary: hide the legacy HP.frm status nickname label (red-boxed "PX").
+// Set to FALSE to restore it. World nameplates are rendered by the engine and are not affected.
+static const RwBool s_bTemporaryHideStatusNickName = TRUE;
+
 CHpGui::CHpGui()
 {
 	Init();
@@ -75,8 +79,15 @@ VOID CHpGui::Init(VOID)
 
 	m_pnlWeight = NULL;
 	m_byWeightLevel = INVALID_BYTE;
+	m_pnlPortraitFrame = NULL;
+	m_ppnlBack = NULL;
+	m_ppnlHpBack = NULL;
+	m_ppnlEpBack = NULL;
 
 	m_eAirColor = TYPE_DISABLE;
+	m_bInClusterLayout = false;
+	m_nOriginalChildRectCount = 0;
+	m_bRedesignedHud = TRUE;
 }
 
 RwBool CHpGui::Create(void)
@@ -95,10 +106,17 @@ RwBool CHpGui::Create(void)
 	if(!CNtlPLGui::Create("", "gui\\StatusBar.srf", "gui\\HP.frm"))
 		NTL_RETURN(FALSE);
 
+	if(!GetNtlGuiManager()->GetSurfaceManager()->AddPage("gui\\DboHudPortrait.srf"))
+		NTL_RETURN(FALSE);
+
 	CNtlPLGui::CreateComponents(CNtlPLGuiManager::GetInstance()->GetGuiManager());
 
 	m_pThis = (gui::CDialog*)GetComponent("dlgPcStatus");
 	m_pThis->SetPriority(dDIALOGPRIORITY_SIDE_DIALOG);
+
+	m_ppnlBack = (gui::CPanel*)GetComponent("pnlBack");
+	m_ppnlHpBack = (gui::CPanel*)GetComponent("pnlLPBack");
+	m_ppnlEpBack = (gui::CPanel*)GetComponent("pnlEPBack");
 
 	m_ppgbHp = (gui::CProgressBar*)GetComponent("pgbLP");
 	m_ppgbEp = (gui::CProgressBar*)GetComponent( "pgbEP" );
@@ -153,6 +171,8 @@ RwBool CHpGui::Create(void)
 	m_slotWeightMouseLeave = m_pnlWeight->SigMouseLeave().Connect(this, &CHpGui::OnMouseWeightLeave);
 	UpdateWeight();
 
+	SnapshotOriginalLayout();
+
 	m_slotMove = m_pThis->SigMove().Connect(this, &CHpGui::OnMove);
 	m_sloTracking = m_pThis->SigResize().Connect(this, &CHpGui::OnResize);
 	m_slotPaint = m_pThis->SigPaint().Connect(this, &CHpGui::OnPaint);
@@ -201,14 +221,23 @@ RwBool CHpGui::Create(void)
 	m_surCharacter.SetRectWH( rect.left + 10, rect.top + 7, 81, 81 );
 	m_surCharacter.SetFilterTexture( Logic_CreateTexture( "8181.png" ) );		
 
-
+	// HUD status cluster portrait frame: 116x106 derived surface (Phase 1A).
+	CRectangle rtPortraitFrame;
+	rtPortraitFrame.SetRectWH( 0, 0, 116, 106 );
+	m_pnlPortraitFrame = NTL_NEW gui::CPanel( rtPortraitFrame, m_pThis, GetNtlGuiManager()->GetSurfaceManager() );
+	m_pnlPortraitFrame->AddSurface( GetNtlGuiManager()->GetSurfaceManager()->GetSurface( "DboHudPortrait.srf", "srfMiniMapBackPortrait" ) );
+	m_pnlPortraitFrame->Enable( false );
+	m_pnlPortraitFrame->SetPriority( 0 );
 
 	// Buff
 	m_pBuff = NTL_NEW CBuffDispGui;
 	NTL_ASSERT( m_pBuff, "CHpGui::Create : Buff is not allocated. Not enough memory" );
 
+	m_bRedesignedHud = Logic_IsRedesignedHudEnabled();
+
 	BYTE byShowFlag = MAKE_BIT_FLAG(BUFF_TYPE_BLESS) + MAKE_BIT_FLAG(BUFF_TYPE_CURSE) + MAKE_BIT_FLAG(BUFF_TYPE_SUB);
-	m_pBuff->Create(byShowFlag, CBuffDispGui::NORMAL_ICONSIZE, 5, 5, DIALOG_HP );
+	m_pBuff->Create(byShowFlag, CBuffDispGui::NORMAL_ICONSIZE, 5, 5, DIALOG_HP, CBuffDispGui::SOBBUFF,
+		m_bRedesignedHud ? CBuffDispGui::LAYOUT_HUD : CBuffDispGui::LAYOUT_LEGACY );
 	m_pBuff->Show( true );
 
 	// Effect
@@ -230,7 +259,9 @@ RwBool CHpGui::Create(void)
 	m_feBattleCombat.SetSurface(GetNtlGuiManager()->GetSurfaceManager()->GetSurface("StatusBar.srf", "srfBattleCombatingFlicker"));
 	m_feBattleCombat.SetTime(0.0f, 0.5f);
 	m_feBattleCombat.SetAlpha(0, 150);
-	
+
+	ApplyHudPresentation();
+
 	char acBuffer[256] = "";
 	WideCharToMultiByte(GetACP(), 0, GetDisplayStringManager()->GetString("DST_MAILSYSTEM_STATUS"), -1, acBuffer, 256, NULL, NULL);
 	m_pbtnPost->SetToolTip(acBuffer);
@@ -305,8 +336,10 @@ void CHpGui::Destroy(void)
 	m_surMidAir.UnsetTexture();
 
 	NTL_DELETE( m_pnlWeight );
+	NTL_DELETE( m_pnlPortraitFrame );
 
 	CNtlPLGui::DestroyComponents();
+	GetNtlGuiManager()->GetSurfaceManager()->RemovePage( "gui\\DboHudPortrait.srf" );
 	CNtlPLGui::Destroy(); 
 
 	NTL_RETURNVOID();
@@ -787,6 +820,89 @@ VOID CHpGui::SetRPValue( RwInt32 nValue, RwInt32 nMaxValue )
 	m_ppgbRp->SetPos( nValue );	
 }
 
+void CHpGui::SnapshotOriginalLayout()
+{
+	m_nOriginalChildRectCount = 0;
+	if( m_pThis )
+		m_rtOriginalDialog = m_pThis->GetPosition();
+
+	gui::CComponent* apOriginal[] =
+	{
+		m_ppnlBack, m_ppnlHpBack, m_ppgbHp, m_sttHp, m_ppnlEpBack, m_ppgbEp, m_sttMp,
+		m_pbtnAvatar, m_sttLevel, m_ppnlRpBack, m_ppnlRpBallBack, m_ppnlAirPoint,
+		m_psttAirHeight, m_psttAirPoint, m_pnlBattleAttributeWeapon, m_pnlBattleAttributeArmor,
+		m_pnlWeight, m_pbtnPost, m_ppnlBattleCombating, m_ppnlBattleCombatingToolTip,
+		m_pPn_HpScouterBg, m_pBtn_HpScouterOption, m_psttNickName, m_ppnlAggro
+	};
+
+	for( RwInt32 i = 0; i < (RwInt32)(sizeof(apOriginal) / sizeof(apOriginal[0])); ++i )
+	{
+		if( apOriginal[i] && m_nOriginalChildRectCount < 24 )
+		{
+			m_aOriginalChildRects[m_nOriginalChildRectCount].pComponent = apOriginal[i];
+			m_aOriginalChildRects[m_nOriginalChildRectCount].rtRect = apOriginal[i]->GetPosition();
+			++m_nOriginalChildRectCount;
+		}
+	}
+}
+
+void CHpGui::ApplyHudPresentation()
+{
+	if( m_bRedesignedHud )
+	{
+		if( m_ppnlBack )
+			m_ppnlBack->Show(false);
+		if( m_psttNickName )
+			m_psttNickName->Show( !s_bTemporaryHideStatusNickName );
+		if( m_pnlPortraitFrame )
+		{
+			m_pnlPortraitFrame->Show(true);
+			m_pnlPortraitFrame->Enable(false);
+		}
+		if( m_pnlWeight )
+			m_pnlWeight->Show(true);
+
+		if( m_pBuff )
+			m_pBuff->SetLayoutMode( CBuffDispGui::LAYOUT_HUD );
+
+		LayoutStatusCluster();
+	}
+	else
+	{
+		// Restore the original HP.frm control rectangles and original dialog size.
+		for( RwInt32 i = 0; i < m_nOriginalChildRectCount; ++i )
+		{
+			if( m_aOriginalChildRects[i].pComponent )
+				m_aOriginalChildRects[i].pComponent->SetPosition( m_aOriginalChildRects[i].rtRect );
+		}
+		if( m_pThis )
+			m_pThis->SetSize( m_rtOriginalDialog.GetWidth(), m_rtOriginalDialog.GetHeight() );
+
+		if( m_ppnlBack )
+			m_ppnlBack->Show(true);
+		if( m_psttNickName )
+			m_psttNickName->Show(true);
+		if( m_pnlPortraitFrame )
+			m_pnlPortraitFrame->Show(false);
+		if( m_pnlWeight )
+			m_pnlWeight->Show(true);
+
+		if( m_pBuff )
+		{
+			m_pBuff->SetLayoutMode( CBuffDispGui::LAYOUT_LEGACY );
+			m_pBuff->Show( m_pBuff->IsShow() );
+		}
+
+		OnMove( m_pThis ? m_pThis->GetPosition().left : 0, m_pThis ? m_pThis->GetPosition().top : 0 );
+	}
+}
+
+void CHpGui::ApplyHudMode(RwBool bRedesignedHud)
+{
+	m_bRedesignedHud = bRedesignedHud;
+	ApplyHudPresentation();
+}
+
 VOID CHpGui::SetMaxRPBall( RwInt32 nMaxRPBall )
 {
 	RwChar buf[256];
@@ -796,9 +912,194 @@ VOID CHpGui::SetMaxRPBall( RwInt32 nMaxRPBall )
 	m_ppnlRpBallBack->AddSurface( GetNtlGuiManager()->GetSurfaceManager()->GetSurface( "StatusBar.srf", buf ) );
 }
 
+// Layout the main status cluster using the HUD prototype positions at 1024x768.
+// At other resolutions the cluster stays horizontally centred and bottom anchored.
+void CHpGui::LayoutStatusCluster()
+{
+	if( !m_pThis )
+		return;
+
+	// SetSize() signals Resize, which calls this function again. Do not re-enter.
+	if( m_bInClusterLayout )
+		return;
+	m_bInClusterLayout = true;
+
+	RwInt32 nScreenWidth = (RwInt32)GetDboGlobal()->GetScreenWidth();
+	RwInt32 nScreenHeight = (RwInt32)GetDboGlobal()->GetScreenHeight();
+
+	// Prototype dialog is 1024x768 with the status cluster centred at x=512.
+	RwInt32 nOffsetX = ( nScreenWidth - 1024 ) / 2;
+	RwInt32 nOffsetY = nScreenHeight - 768;
+
+	// Raise the status cluster 10 px so the RP balls clear the EXP bar (top y=750).
+	RwInt32 nClusterOffsetY = nOffsetY - 10;
+
+	// GetComponentAt() only reaches a child when the point is inside its parent rect.
+	// Phase 7: keep the dialog as a compact box around only the interactive cluster
+	// children (weight, weapon/armor properties and avatar button). The previous
+	// full-cluster dialog was a large invisible GUI hit area and blocked camera drags.
+	const RwInt32 nDialogLeft = nOffsetX + 400;
+	const RwInt32 nDialogTop = nOffsetY + 596;
+	const RwInt32 nDialogWidth = 152;
+	const RwInt32 nDialogHeight = 89;
+
+	// Legacy top-left HP.frm children stay at their pre-Phase-7 screen positions.
+	// The old HP dialog was placed at (5,0) by LocationDialogs; these children are
+	// not part of the redesigned cluster, so do not drag them into it.
+	const RwInt32 nLegacyHpLeft = 5;
+	const RwInt32 nLegacyHpTop = 0;
+	if( m_pbtnPost )
+		m_pbtnPost->SetPosition( ( nLegacyHpLeft + 1 ) - nDialogLeft, ( nLegacyHpTop + 0 ) - nDialogTop );
+	if( m_ppnlBattleCombating )
+		m_ppnlBattleCombating->SetPosition( ( nLegacyHpLeft + 84 ) - nDialogLeft, ( nLegacyHpTop + 61 ) - nDialogTop );
+
+	RwInt32 nX;
+	RwInt32 nY;
+
+	// HP bar: prototype (278, 658, 119x12)
+	nX = nOffsetX + 278 - nDialogLeft;
+	nY = nClusterOffsetY + 658 - nDialogTop;
+	if( m_ppnlHpBack )
+		m_ppnlHpBack->SetPosition( nX, nY );
+	if( m_ppgbHp )
+		m_ppgbHp->SetPosition( nX, nY );
+
+	// HP value: prototype (280, 655, 115x18)
+	if( m_sttHp )
+	{
+		m_sttHp->SetPosition( nX + 2, nY - 3 );
+		m_sttHp->SetSize( 115, 18 );
+	}
+
+	// EP bar: prototype (626, 658, 119x12)
+	nX = nOffsetX + 626 - nDialogLeft;
+	nY = nClusterOffsetY + 658 - nDialogTop;
+	if( m_ppnlEpBack )
+		m_ppnlEpBack->SetPosition( nX, nY );
+	if( m_ppgbEp )
+		m_ppgbEp->SetPosition( nX, nY );
+
+	// EP value: prototype (628, 655, 115x18)
+	if( m_sttMp )
+	{
+		m_sttMp->SetPosition( nX + 2, nY - 3 );
+		m_sttMp->SetSize( 115, 18 );
+	}
+
+	// Portrait frame: approved Phase 1A 116x106 surface at (454, 602)
+	nX = nOffsetX + 454 - nDialogLeft;
+	nY = nClusterOffsetY + 602 - nDialogTop;
+	if( m_pnlPortraitFrame )
+	{
+		m_pnlPortraitFrame->SetPosition( nX, nY );
+		m_pnlPortraitFrame->SetSize( 116, 106 );
+	}
+
+	// Portrait image and avatar hit target: prototype (471, 614, 81x81)
+	nX = nOffsetX + 471 - nDialogLeft;
+	nY = nClusterOffsetY + 614 - nDialogTop;
+	if( m_pbtnAvatar )
+		m_pbtnAvatar->SetPosition( nX, nY );
+	m_surCharacter.SetRectWH( nOffsetX + 471, nClusterOffsetY + 614, 81, 81 );
+
+	// Level: prototype (461, 695, 102x19)
+	nX = nOffsetX + 461 - nDialogLeft;
+	nY = nClusterOffsetY + 695 - nDialogTop;
+	if( m_sttLevel )
+	{
+		m_sttLevel->SetPosition( nX, nY );
+		m_sttLevel->SetSize( 102, 19 );
+	}
+
+	// RP background/gauge: prototype (453, 721, 119x12)
+	nX = nOffsetX + 453 - nDialogLeft;
+	nY = nClusterOffsetY + 721 - nDialogTop;
+	if( m_ppnlRpBack )
+		m_ppnlRpBack->SetPosition( nX, nY );
+
+	// RP balls: prototype (456, 735, 112x22)
+	nX = nOffsetX + 456 - nDialogLeft;
+	nY = nClusterOffsetY + 735 - nDialogTop;
+	if( m_ppnlRpBallBack )
+		m_ppnlRpBallBack->SetPosition( nX, nY );
+
+	// AP orb: prototype (98, 670, 66x81)
+	nX = nOffsetX + 98 - nDialogLeft;
+	nY = nOffsetY + 670 - nDialogTop;
+	if( m_ppnlAirPoint )
+	{
+		m_ppnlAirPoint->SetPosition( nX, nY );
+		SetAirGuiPosition();
+		m_rRoundAir.SetPosition( m_ppnlAirPoint->GetScreenRect().left + 3, m_ppnlAirPoint->GetScreenRect().top + 4 );
+		if( m_eAirColor != TYPE_DISABLE )
+			m_rRoundAir.SetClippingRect( *m_ppnlAirPoint->GetClippingRect() );
+	}
+
+	// Weapon property icon: upper slot of the vertically aligned pair next to the portrait frame.
+	// Final top-left (446, 596), 25x25 panel; prototype Y 606 accounts for the 10 px cluster raise.
+	nX = nOffsetX + 446 - nDialogLeft;
+	nY = nClusterOffsetY + 606 - nDialogTop;
+	if( m_pnlBattleAttributeWeapon )
+		m_pnlBattleAttributeWeapon->SetPosition( nX, nY );
+
+	// Armor property icon: lower slot, 5 px below the weapon icon.
+	// Final top-left (446, 626), 25x25 panel; prototype Y 636 accounts for the 10 px cluster raise.
+	nX = nOffsetX + 446 - nDialogLeft;
+	nY = nClusterOffsetY + 636 - nDialogTop;
+	if( m_pnlBattleAttributeArmor )
+		m_pnlBattleAttributeArmor->SetPosition( nX, nY );
+
+	// Weight icon: next to the HP bar, right of the gauge and clear of the HP text and
+	// portrait frame. Final top-left (400, 641); prototype Y 651 accounts for the 10 px raise.
+	nX = nOffsetX + 400 - nDialogLeft;
+	nY = nClusterOffsetY + 651 - nDialogTop;
+	if( m_pnlWeight )
+		m_pnlWeight->SetPosition( nX, nY );
+
+	// Scouter toggle: prototype (546, 682, 23x23), top-level component uses screen coordinates
+	if( m_pPn_HpScouterBg )
+		m_pPn_HpScouterBg->SetPosition( nOffsetX + 546, nClusterOffsetY + 682 );
+
+	// Buff containers from the HUD prototype: self-buffs left, debuffs right.
+	if( m_pBuff )
+	{
+		CRectangle rtSelfBuff;
+		rtSelfBuff.SetRectWH( nOffsetX + 124, nClusterOffsetY + 577, 300, 75 );
+
+		CRectangle rtDebuff;
+		rtDebuff.SetRectWH( nOffsetX + 600, nClusterOffsetY + 577, 300, 75 );
+
+		m_pBuff->SetHudLayout( rtSelfBuff, rtDebuff );
+	}
+
+	// Apply the compact dialog rectangle after positioning the children.
+	if( m_pThis->GetWidth() != nDialogWidth || m_pThis->GetHeight() != nDialogHeight )
+		m_pThis->SetSize( nDialogWidth, nDialogHeight );
+
+	CRectangle rtDialog = m_pThis->GetScreenRect();
+	if( rtDialog.left != nDialogLeft || rtDialog.top != nDialogTop )
+		m_pThis->SetPosition( nDialogLeft, nDialogTop );
+
+	m_bInClusterLayout = false;
+}
+
 void CHpGui::SetAirGuiPosition()
 {
-	m_surMidAir.SetPosition(m_psttAirPoint->GetScreenRect().left + 8.5, (m_psttAirPoint->GetScreenRect().bottom / 2) - 7);
+	if( !m_ppnlAirPoint )
+		return;
+
+	if( m_bRedesignedHud )
+	{
+		// m_surMidAir is a 40x40 surface in absolute coordinates. Centre it in the 60x60
+		// round-air gauge, which sits at panel offset (3,4): offset = (3,4) + (10,10).
+		CRectangle rtAir = m_ppnlAirPoint->GetScreenRect();
+		m_surMidAir.SetPosition( rtAir.left + 13, rtAir.top + 14 );
+	}
+	else
+	{
+		// Original HP.frm positioning.
+		m_surMidAir.SetPosition(m_psttAirPoint->GetScreenRect().left + 8.5, (m_psttAirPoint->GetScreenRect().bottom / 2) - 7);
+	}
 }
 
 void CHpGui::UpdateAir()
@@ -957,7 +1258,11 @@ VOID CHpGui::OnPaint(VOID)
 VOID CHpGui::OnMove(RwInt32 nX, RwInt32 nY)
 {
 	CRectangle rect = m_pThis->GetScreenRect();
-	m_surCharacter.SetRectWH( rect.left + 10, rect.top + 7, 81, 81 );
+
+	if( m_bRedesignedHud )
+		LayoutStatusCluster();
+	else
+		m_surCharacter.SetRectWH(rect.left + 10, rect.top + 7, 81, 81);
 
 	m_pBuff->SetMove( rect );
 
@@ -983,7 +1288,11 @@ VOID CHpGui::OnMove(RwInt32 nX, RwInt32 nY)
 VOID CHpGui::OnResize(RwInt32 nX, RwInt32 nY)
 {
 	CRectangle rect = m_pThis->GetScreenRect();
-	m_surCharacter.SetRectWH(rect.left + 10, rect.top + 7, 81, 81);
+
+	if( m_bRedesignedHud )
+		LayoutStatusCluster();
+	else
+		m_surCharacter.SetRectWH(rect.left + 10, rect.top + 7, 81, 81);
 
 	m_pBuff->SetMove(rect);
 }

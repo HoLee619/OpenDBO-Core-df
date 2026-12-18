@@ -1,5 +1,6 @@
 #include "precomp_dboclient.h"
 #include "QuickSlotGui.h"
+#include "DboLogic.h"
 
 // Core
 #include "NtlDebug.h"
@@ -276,6 +277,32 @@ VOID CQuickSlotItem::operator = ( CQuickSlotItem &QuickSlotItem )
 #define QUICK_STACK_HEIGHT	10
 #define QUICK_RPTYPE_OFFSET	21
 
+// Split HUD skill bar layout (DboGuiStudio HUD prototype, 1024x768 reference).
+// Left visual group shows data columns 0-5 (slots 1-6 / F1-F6); right group shows columns 6-11 (slots 7-12 / F7-F12).
+#define QUICKSLOT_SPLIT_LEFT_X			227
+#define QUICKSLOT_SPLIT_RIGHT_X			575
+#define QUICKSLOT_SPLIT_LEFT_BOTTOM		748	// prototype 758, raised 10 px to clear EXP bar top y=750
+#define QUICKSLOT_SPLIT_RIGHT_BOTTOM	749	// prototype 759, raised 10 px
+#define QUICKSLOT_SPLIT_ROW_PITCH		39
+#define QUICKSLOT_SPLIT_SLOT_SIZE		32
+#define QUICKSLOT_SPLIT_SLOT_HEIGHT		36
+#define QUICKSLOT_SPLIT_GROUP_WIDTH		222
+#define QUICKSLOT_SPLIT_DIALOG_WIDTH	240
+#define QUICKSLOT_SPLIT_COL_COUNT		6
+#define QUICKSLOT_SPLIT_LEFT_OFFSET_X	( QUICKSLOT_SPLIT_RIGHT_X - QUICKSLOT_SPLIT_LEFT_X )
+#define QUICKSLOT_SPLIT_LEFT_OFFSET_Y	1
+
+// Phase 8: optional vertical third bar (Ex2 row), 2 columns x 6 rows at the right edge.
+#define QUICKSLOT_LEGACY_DIALOG_WIDTH		436
+#define QUICKSLOT_THIRD_PANEL_WIDTH		70
+#define QUICKSLOT_THIRD_PANEL_HEIGHT		231
+#define QUICKSLOT_THIRD_PANEL_MARGIN_RIGHT	10
+#define QUICKSLOT_THIRD_PANEL_MARGIN_BOTTOM	154
+#define QUICKSLOT_THIRD_COL_PITCH		36
+#define QUICKSLOT_THIRD_ROW_PITCH		39
+
+static const RwInt32 g_anQuickSlotSplitColX[QUICKSLOT_SPLIT_COL_COUNT] = { 0, 38, 76, 114, 149, 187 };
+
 #define SLOTID_TO_ROW(id)	(id/QUICKSLOT_MAXCOL)
 #define SLOTID_TO_COL(id)	(id%QUICKSLOT_MAXCOL)
 #define ROWCOL_TO_SLOTID(row,col)	(row*QUICKSLOT_MAXCOL+col)
@@ -343,6 +370,10 @@ VOID CQuickSlotGui::Init(VOID)
 	m_nEnableIgnoreIndex = -1;					
 	m_fPushDownMouseElapsed = 0.0f;				
 	m_bIsProcMouseSelected = NULL;
+
+	m_pnlLeftGroup = NULL;
+	m_pnlThirdBar = NULL;
+	m_bHudLayout = TRUE;
 }
 
 RwBool CQuickSlotGui::Create(VOID)
@@ -361,6 +392,18 @@ RwBool CQuickSlotGui::Create(VOID)
 	m_pDownRowBtn = (gui::CButton*)GetComponent( "btnSlotNext" );
 	m_pRowNum = (gui::CStaticBox*)GetComponent( "stbNum" );
 
+	m_bHudLayout = Logic_IsRedesignedHudEnabled();
+
+	// Transparent top-level host for the left split skill group. The right group uses m_pThis.
+	m_pnlLeftGroup = NTL_NEW gui::CPanel( CRectangle( 0, 0, QUICKSLOT_SPLIT_GROUP_WIDTH, 39 ), CNtlPLGuiManager::GetInstance()->GetGuiManager(), GetNtlGuiManager()->GetSurfaceManager() );
+	m_pnlLeftGroup->SetPriority( dDIALOGPRIORITY_QUICKSLOT );
+	m_pnlLeftGroup->Show( FALSE );
+
+	// Transparent top-level host for the vertical optional third bar.
+	m_pnlThirdBar = NTL_NEW gui::CPanel( CRectangle( 0, 0, QUICKSLOT_THIRD_PANEL_WIDTH, QUICKSLOT_THIRD_PANEL_HEIGHT ), CNtlPLGuiManager::GetInstance()->GetGuiManager(), GetNtlGuiManager()->GetSurfaceManager() );
+	m_pnlThirdBar->SetPriority( dDIALOGPRIORITY_QUICKSLOT );
+	m_pnlThirdBar->Show( FALSE );
+
 	// 占쏙옙占쏙옙占쏙옙占쌔댐옙.
 	m_slotUpRowClick = m_pUpRowBtn->SigClicked().Connect( this, &CQuickSlotGui::OnClickedUpRow );
 	m_slotDownRowClick = m_pDownRowBtn->SigClicked().Connect( this, &CQuickSlotGui::OnClickedDownRow );
@@ -370,6 +413,14 @@ RwBool CQuickSlotGui::Create(VOID)
 	m_slotPaint = m_pThis->SigPaint().Connect( this, &CQuickSlotGui::OnPaint );
 	m_slotMouseLeave = m_pThis->SigMouseLeave().Connect( this, &CQuickSlotGui::OnMouseLeave );
 	m_slotMove = m_pThis->SigMove().Connect( this, &CQuickSlotGui::OnMove );
+	m_slotLeftMouseUp = m_pnlLeftGroup->SigMouseUp().Connect( this, &CQuickSlotGui::OnLeftMouseUp );
+	m_slotLeftMouseDown = m_pnlLeftGroup->SigMouseDown().Connect( this, &CQuickSlotGui::OnLeftMouseDown );
+	m_slotLeftMouseMove = m_pnlLeftGroup->SigMouseMove().Connect( this, &CQuickSlotGui::OnLeftMouseMove );
+	m_slotLeftMouseLeave = m_pnlLeftGroup->SigMouseLeave().Connect( this, &CQuickSlotGui::OnLeftMouseLeave );
+	m_slotThirdMouseDown = m_pnlThirdBar->SigMouseDown().Connect( this, &CQuickSlotGui::OnThirdMouseDown );
+	m_slotThirdMouseUp = m_pnlThirdBar->SigMouseUp().Connect( this, &CQuickSlotGui::OnThirdMouseUp );
+	m_slotThirdMouseMove = m_pnlThirdBar->SigMouseMove().Connect( this, &CQuickSlotGui::OnThirdMouseMove );
+	m_slotThirdMouseLeave = m_pnlThirdBar->SigMouseLeave().Connect( this, &CQuickSlotGui::OnThirdMouseLeave );
 
 	// QuickSlot CoordSet
 	SetSlotRectHardCode();
@@ -382,6 +433,7 @@ RwBool CQuickSlotGui::Create(VOID)
 	m_anQuickSlotRow[ROW_EX2] = 0;
 
 	CreateShortCutKeyName();
+	CreateAllFlashEffects();
 	RegisterShortCutkeyName();
 
 	// InputMap Setting
@@ -417,6 +469,8 @@ RwBool CQuickSlotGui::Create(VOID)
 	LinkMsg(g_EventSkillSelectMode);
 	
 	m_pThis->SetPriority( dDIALOGPRIORITY_QUICKSLOT );
+
+	UpdateLeftGroupPanelRect();
 
 	NTL_RETURN(TRUE);
 }
@@ -459,6 +513,18 @@ void CQuickSlotGui::Destroy(void)
 	GetNtlGuiManager()->RemoveUpdateFunc( this );
 
 	CNtlPLGui::DestroyComponents();
+
+	if( m_pnlLeftGroup )
+	{
+		NTL_DELETE( m_pnlLeftGroup );
+		m_pnlLeftGroup = NULL;
+	}
+	if( m_pnlThirdBar )
+	{
+		NTL_DELETE( m_pnlThirdBar );
+		m_pnlThirdBar = NULL;
+	}
+
 	CNtlPLGui::Destroy(); 
 
 	NTL_RETURNVOID();
@@ -467,6 +533,10 @@ void CQuickSlotGui::Destroy(void)
 RwInt32 CQuickSlotGui::SwitchDialog(bool bOpen)
 {
 	Show(bOpen);
+	if( m_pnlLeftGroup )
+		m_pnlLeftGroup->Show( bOpen && m_bHudLayout );
+	if( m_pnlThirdBar )
+		m_pnlThirdBar->Show( bOpen && IsThirdBarVisible() );
 	return 1;
 }
 
@@ -601,8 +671,10 @@ VOID CQuickSlotGui::HandleEvents( RWS::CMsg& msg )
 								{
 									RwInt32 nVisibleRowIndex = GetVisibleRowIndex( i );
 
-									CRectangle rtScreen = m_pThis->GetScreenRect();
-									GetInfoWndManager()->ShowInfoWindow( TRUE, GetInfoWndType( SLCLASS_SKILL_ICON ), m_artQuickSlot[i][j].left + rtScreen.left, m_artQuickSlot[nVisibleRowIndex][j].top + rtScreen.top, m_aQuickSlotItem[i][j].GetFirstIcon()->GetSobObj(), DIALOG_QUICKSLOT );					
+									CRectangle rtSlot;
+									if( !GetSlotScreenRect( nVisibleRowIndex, j, rtSlot ) )
+										return;
+									GetInfoWndManager()->ShowInfoWindow( TRUE, GetInfoWndType( SLCLASS_SKILL_ICON ), rtSlot.left, rtSlot.top, m_aQuickSlotItem[i][j].GetFirstIcon()->GetSobObj(), DIALOG_QUICKSLOT );					
 									return;
 								}						
 							}				
@@ -1478,13 +1550,61 @@ VOID CQuickSlotGui::SendPacketToSetIcon( RwInt32 nRow, RwInt32 nCol, CNtlSobIcon
 * \param	nY				Y 占쏙옙표
 * \return	퀵슬롯의 인덱스(-1 이라면 좌표가 인덱스에서 벗어났다는 것)
 */
+RwBool CQuickSlotGui::IsThirdBarVisible(VOID) const
+{
+	return ( m_bHudLayout && m_nVisibleRowCount == 3 ) ? TRUE : FALSE;
+}
+
+RwBool CQuickSlotGui::IsThirdBarRow(RwInt32 nRow) const
+{
+	return ( IsThirdBarVisible() && nRow == 0 ) ? TRUE : FALSE;
+}
+
+RwBool CQuickSlotGui::GetSlotScreenRect(RwInt32 nRow, RwInt32 nCol, CRectangle& rtOut) const
+{
+	if( !m_pThis || nRow < 0 || nRow >= QUICKSLOT_MAX_VISIBLE_ROW || nCol < 0 || nCol >= QUICKSLOT_MAXCOL )
+		return FALSE;
+
+	RwInt32 nOriginX = 0, nOriginY = 0;
+	if( IsThirdBarRow( nRow ) )
+	{
+		if( !m_pnlThirdBar )
+			return FALSE;
+		CRectangle rtPanel = m_pnlThirdBar->GetScreenRect();
+		nOriginX = rtPanel.left;
+		nOriginY = rtPanel.top;
+	}
+	else
+	{
+		CRectangle rtDialog = m_pThis->GetScreenRect();
+		nOriginX = rtDialog.left;
+		nOriginY = rtDialog.top;
+	}
+
+	rtOut = m_artQuickSlot[nRow][nCol];
+	rtOut.left += nOriginX;
+	rtOut.right += nOriginX;
+	rtOut.top += nOriginY;
+	rtOut.bottom += nOriginY;
+	return TRUE;
+}
+
 RwInt32 CQuickSlotGui::GetQuickSlotIdx( RwInt32 nX, RwInt32 nY )
 {
-	for( RwInt32 j = 0 ; j < QUICKSLOT_MAX_VISIBLE_ROW ; ++j )
+	// Input coordinates are dialog-local. Compare against screen rectangles so the
+	// third bar (hosted by its own top-level panel) uses the same hit test.
+	if( !m_pThis )
+		return -1;
+	CRectangle rtDialog = m_pThis->GetScreenRect();
+	nX += rtDialog.left;
+	nY += rtDialog.top;
+
+	for( RwInt32 j = 0 ; j < m_nVisibleRowCount ; ++j )
 	{
 		for( RwInt32 i = 0 ; i < QUICKSLOT_MAXCOL ; ++i )
 		{
-			if( m_artQuickSlot[j][i].PtInRect( CPos( nX, nY ) ) )
+			CRectangle rtSlot;
+			if( GetSlotScreenRect( j, i, rtSlot ) && rtSlot.PtInRect( CPos( nX, nY ) ) )
 				return ROWCOL_TO_SLOTID( j, i );
 		}
 	}
@@ -1593,7 +1713,40 @@ VOID CQuickSlotGui::SetSlotRectHardCode(VOID)
 
 		for( RwInt32 i = 0 ; i < QUICKSLOT_MAXCOL ; ++i )
 		{
-			m_artQuickSlot[j][i].SetRectWH( i * 35 + 1, j * 36 + 3, NTL_ITEM_ICON_SIZE, NTL_ITEM_ICON_SIZE );
+			RwInt32 nSlotX;
+			RwInt32 nSlotY;
+
+			if( IsThirdBarRow( j ) )
+			{
+				// Vertical third bar: columns 0-5 form the left column, columns 6-11 the right column.
+				nSlotX = ( i < QUICKSLOT_SPLIT_COL_COUNT ) ? 0 : QUICKSLOT_THIRD_COL_PITCH;
+				nSlotY = ( i % QUICKSLOT_SPLIT_COL_COUNT ) * QUICKSLOT_THIRD_ROW_PITCH;
+			}
+			else if( !m_bHudLayout )
+			{
+				// Original layout, local to m_pThis.
+				nSlotX = i * 35 + 1;
+				nSlotY = j * 36 + 3;
+			}
+			else
+			{
+				RwInt32 nVisualRow = j - ( IsThirdBarVisible() ? 1 : 0 );
+				nSlotY = nVisualRow * QUICKSLOT_SPLIT_ROW_PITCH;
+
+				if( i < QUICKSLOT_SPLIT_COL_COUNT )
+				{
+					// Left visual group (under HP): data columns 0-5, local to m_pThis, left of it.
+					nSlotX = -QUICKSLOT_SPLIT_LEFT_OFFSET_X + g_anQuickSlotSplitColX[i];
+					nSlotY -= QUICKSLOT_SPLIT_LEFT_OFFSET_Y;
+				}
+				else
+				{
+					// Right visual group (under EP): data columns 6-11, local to m_pThis.
+					nSlotX = g_anQuickSlotSplitColX[i - QUICKSLOT_SPLIT_COL_COUNT];
+				}
+			}
+
+			m_artQuickSlot[j][i].SetRectWH( nSlotX, nSlotY, NTL_ITEM_ICON_SIZE, NTL_ITEM_ICON_SIZE );
 
 			RwInt32 nLeft	= rtScreen.left + m_artQuickSlot[j][i].left;
 			RwInt32 nTop	= rtScreen.top + m_artQuickSlot[j][i].top;
@@ -1618,15 +1771,237 @@ VOID CQuickSlotGui::SetSlotRectHardCode(VOID)
 
 			m_asurRPType[j][i].SetPositionfromParent( m_artQuickSlot[j][i].left + QUICK_RPTYPE_OFFSET, m_artQuickSlot[j][i].top + QUICK_RPTYPE_OFFSET );		
 
-			// peessi : Flash는 로딩시 부하가 심해, 미리 로딩해서 사용한다. 
-			CRectangle rect;
-			rect.SetRectWH( m_artQuickSlot[j][i].left - 5, m_artQuickSlot[j][i].top - 5, 42, 42 );				  
-			m_apflaEffect[j][i] = NTL_NEW gui::CFlash( rect, m_pThis, GetNtlGuiManager()->GetSurfaceManager(), "Skill_action.swf" );
-			m_apflaEffect[j][i]->Show( false );
-			m_apflaEffect[j][i]->Enable( false );
-			//
+			// Flash effects are created by CreateAllFlashEffects()/RebuildSlotVisualChildren().
 		}	
 	}	
+}
+
+VOID CQuickSlotGui::CreateAllFlashEffects(VOID)
+{
+	for( RwInt32 j = 0 ; j < QUICKSLOT_MAX_VISIBLE_ROW ; ++j )
+	{
+		for( RwInt32 i = 0 ; i < QUICKSLOT_MAXCOL ; ++i )
+		{
+			if( m_apflaEffect[j][i] )
+			{
+				NTL_DELETE( m_apflaEffect[j][i] );
+				m_apflaEffect[j][i] = NULL;
+			}
+
+			RwInt32 nLocalX, nLocalY, nLocalW, nLocalH;
+			GetSlotLocalRect( j, i, nLocalX, nLocalY, nLocalW, nLocalH );
+			CRectangle rect;
+			rect.SetRectWH( nLocalX - 5, nLocalY - 5, 42, 42 );
+			gui::CComponent* pParent = GetSlotParent( j, i );
+			if( !pParent )
+				continue;
+			m_apflaEffect[j][i] = NTL_NEW gui::CFlash( rect, pParent, GetNtlGuiManager()->GetSurfaceManager(), "Skill_action.swf" );
+			if( m_apflaEffect[j][i] )
+			{
+				m_apflaEffect[j][i]->Show( false );
+				m_apflaEffect[j][i]->Enable( false );
+			}
+		}
+	}
+}
+
+VOID CQuickSlotGui::DestroyAllFlashEffects(VOID)
+{
+	for( RwInt32 j = 0 ; j < QUICKSLOT_MAX_VISIBLE_ROW ; ++j )
+	{
+		for( RwInt32 i = 0 ; i < QUICKSLOT_MAXCOL ; ++i )
+		{
+			NTL_DELETE( m_apflaEffect[j][i] );
+			m_apflaEffect[j][i] = NULL;
+		}
+	}
+}
+
+VOID CQuickSlotGui::DestroyAllStackNumbers(VOID)
+{
+	for( RwInt32 j = 0 ; j < QUICKSLOT_MAX_VISIBLE_ROW ; ++j )
+	{
+		for( RwInt32 i = 0 ; i < QUICKSLOT_MAXCOL ; ++i )
+		{
+			NTL_DELETE( m_apstbStackNum[j][i] );
+			m_apstbStackNum[j][i] = NULL;
+		}
+	}
+}
+
+VOID CQuickSlotGui::RebuildSlotVisualChildren(VOID)
+{
+	DestroyShortCutKeyName();
+	DestroyAllFlashEffects();
+	DestroyAllStackNumbers();
+	CreateShortCutKeyName();
+	CreateAllFlashEffects();
+	RegisterShortCutkeyName();
+	UpdateAllSlot( CHECK_FLAG_ALL );
+}
+
+gui::CComponent* CQuickSlotGui::GetSlotParent(RwInt32 nRow, RwInt32 nCol) const
+{
+	if( IsThirdBarRow( nRow ) && m_pnlThirdBar )
+		return m_pnlThirdBar;
+
+	if( m_bHudLayout && nCol < QUICKSLOT_SPLIT_COL_COUNT && m_pnlLeftGroup )
+		return m_pnlLeftGroup;
+
+	return m_pThis;
+}
+
+VOID CQuickSlotGui::GetSlotLocalRect(RwInt32 nRow, RwInt32 nCol, RwInt32& nX, RwInt32& nY, RwInt32& nW, RwInt32& nH) const
+{
+	const CRectangle& rtSlot = m_artQuickSlot[nRow][nCol];
+	nX = rtSlot.left;
+	nY = rtSlot.top;
+	nW = rtSlot.GetWidth();
+	nH = rtSlot.GetHeight();
+
+	if( m_bHudLayout && !IsThirdBarRow( nRow ) && nCol < QUICKSLOT_SPLIT_COL_COUNT )
+	{
+		nX += QUICKSLOT_SPLIT_LEFT_OFFSET_X;
+		nY += QUICKSLOT_SPLIT_LEFT_OFFSET_Y;
+	}
+}
+
+VOID CQuickSlotGui::UpdateLeftGroupPanelRect(VOID)
+{
+	if( !m_pnlLeftGroup || !m_pThis )
+		return;
+
+	if( !m_bHudLayout )
+	{
+		m_pnlLeftGroup->Show( FALSE );
+		return;
+	}
+
+	CRectangle rtDialog = m_pThis->GetScreenRect();
+	m_pnlLeftGroup->SetPosition( rtDialog.left - QUICKSLOT_SPLIT_LEFT_OFFSET_X, rtDialog.top - QUICKSLOT_SPLIT_LEFT_OFFSET_Y );
+	m_pnlLeftGroup->SetSize( QUICKSLOT_SPLIT_GROUP_WIDTH, rtDialog.GetHeight() );
+}
+
+VOID CQuickSlotGui::UpdateDialogSizeForRows(VOID)
+{
+	if( !m_pThis )
+		return;
+
+	RwInt32 nVisibleRows = m_nVisibleRowCount;
+	if( nVisibleRows < 1 )
+		nVisibleRows = 1;
+	if( nVisibleRows > QUICKSLOT_MAX_VISIBLE_ROW )
+		nVisibleRows = QUICKSLOT_MAX_VISIBLE_ROW;
+
+	if( m_bHudLayout )
+	{
+		RwInt32 nHorizontalRows = nVisibleRows - ( IsThirdBarVisible() ? 1 : 0 );
+		if( nHorizontalRows < 1 )
+			nHorizontalRows = 1;
+		m_pThis->SetWidth( QUICKSLOT_SPLIT_DIALOG_WIDTH );
+		m_pThis->SetHeight( ( nHorizontalRows - 1 ) * QUICKSLOT_SPLIT_ROW_PITCH + QUICKSLOT_SPLIT_SLOT_HEIGHT );
+		if( m_pRowNum )
+			m_pRowNum->SetPosition( 223, ( nHorizontalRows - 1 ) * QUICKSLOT_SPLIT_ROW_PITCH + 12 );
+		if( m_pUpRowBtn )
+			m_pUpRowBtn->SetPosition( 222, ( nHorizontalRows - 1 ) * QUICKSLOT_SPLIT_ROW_PITCH + 2 );
+		if( m_pDownRowBtn )
+			m_pDownRowBtn->SetPosition( 222, ( nHorizontalRows - 1 ) * QUICKSLOT_SPLIT_ROW_PITCH + 25 );
+	}
+	else
+	{
+		m_pThis->SetWidth( QUICKSLOT_LEGACY_DIALOG_WIDTH );
+		m_pThis->SetHeight( ( nVisibleRows * 36 ) + 3 );
+		if( m_pRowNum )
+			m_pRowNum->SetPosition( 422, ( nVisibleRows - 1 ) * 36 + 12 );
+		if( m_pUpRowBtn )
+			m_pUpRowBtn->SetPosition( 421, ( nVisibleRows - 1 ) * 36 + 2 );
+		if( m_pDownRowBtn )
+			m_pDownRowBtn->SetPosition( 421, ( nVisibleRows - 1 ) * 36 + 25 );
+	}
+}
+
+VOID CQuickSlotGui::PositionHudSplit(RwInt32 nScreenWidth, RwInt32 nScreenHeight)
+{
+	if( !m_pThis )
+		return;
+
+	if( !m_bHudLayout )
+	{
+		if( m_pnlLeftGroup )
+			m_pnlLeftGroup->Show( FALSE );
+		if( m_pnlThirdBar )
+			m_pnlThirdBar->Show( FALSE );
+		return;
+	}
+
+	RwInt32 nOffsetX = ( nScreenWidth - 1024 ) / 2;
+	RwInt32 nOffsetY = nScreenHeight - 768;
+
+	RwInt32 nVisibleRows = m_nVisibleRowCount;
+	if( nVisibleRows < 1 )
+		nVisibleRows = 1;
+	if( nVisibleRows > QUICKSLOT_MAX_VISIBLE_ROW )
+		nVisibleRows = QUICKSLOT_MAX_VISIBLE_ROW;
+
+	RwBool bThirdBar = IsThirdBarVisible();
+	RwInt32 nHorizontalRows = nVisibleRows - ( bThirdBar ? 1 : 0 );
+	if( nHorizontalRows < 1 )
+		nHorizontalRows = 1;
+
+	RwInt32 nGroupHeight = ( nHorizontalRows - 1 ) * QUICKSLOT_SPLIT_ROW_PITCH + QUICKSLOT_SPLIT_SLOT_HEIGHT;
+	RwInt32 nRightTop = nOffsetY + QUICKSLOT_SPLIT_RIGHT_BOTTOM - nGroupHeight;
+	RwInt32 nRightLeft = nOffsetX + QUICKSLOT_SPLIT_RIGHT_X;
+
+	m_pThis->SetSize( QUICKSLOT_SPLIT_DIALOG_WIDTH, nGroupHeight );
+	m_pThis->SetPosition( nRightLeft, nRightTop );
+
+	// Keep the row/page controls at the right end of the right skill group.
+	if( m_pRowNum )
+		m_pRowNum->SetPosition( 223, ( nHorizontalRows - 1 ) * QUICKSLOT_SPLIT_ROW_PITCH + 12 );
+	if( m_pUpRowBtn )
+		m_pUpRowBtn->SetPosition( 222, ( nHorizontalRows - 1 ) * QUICKSLOT_SPLIT_ROW_PITCH + 2 );
+	if( m_pDownRowBtn )
+		m_pDownRowBtn->SetPosition( 222, ( nHorizontalRows - 1 ) * QUICKSLOT_SPLIT_ROW_PITCH + 25 );
+
+	if( m_pnlThirdBar )
+	{
+		if( bThirdBar )
+		{
+			RwInt32 nThirdLeft = nScreenWidth - QUICKSLOT_THIRD_PANEL_MARGIN_RIGHT - QUICKSLOT_THIRD_PANEL_WIDTH;
+			RwInt32 nThirdTop = nScreenHeight - QUICKSLOT_THIRD_PANEL_MARGIN_BOTTOM - QUICKSLOT_THIRD_PANEL_HEIGHT;
+			m_pnlThirdBar->SetSize( QUICKSLOT_THIRD_PANEL_WIDTH, QUICKSLOT_THIRD_PANEL_HEIGHT );
+			m_pnlThirdBar->SetPosition( nThirdLeft, nThirdTop );
+			m_pnlThirdBar->Show( m_pThis->IsVisible() );
+		}
+		else
+		{
+			m_pnlThirdBar->Show( FALSE );
+		}
+	}
+
+	OnMove( nRightLeft, nRightTop );
+}
+
+VOID CQuickSlotGui::ApplyHudMode(RwBool bRedesignedHud)
+{
+	if( m_pThis )
+	{
+		RwBool bShow = m_pThis->IsVisible();
+		m_bHudLayout = bRedesignedHud;
+		UpdateDialogSizeForRows();
+
+		// Rebuild the slot coordinates and child components for the selected mode.
+		SetSlotRectHardCode();
+		RebuildSlotVisualChildren();
+
+		if( m_pnlLeftGroup )
+			m_pnlLeftGroup->Show( bShow && m_bHudLayout );
+		if( m_pnlThirdBar )
+			m_pnlThirdBar->Show( bShow && IsThirdBarVisible() );
+
+		UpdateLeftGroupPanelRect();
+		OnMove( m_pThis->GetPosition().left, m_pThis->GetPosition().top );
+	}
 }
 
 /**
@@ -1641,15 +2016,13 @@ VOID CQuickSlotGui::CreateShortCutKeyName()
 	{
 		for( RwInt32 i = 0; i < QUICKSLOT_MAXCOL; ++i )
 		{
-			RwInt32 nLeft	= m_artQuickSlot[j][i].left;
-			RwInt32 nTop	= m_artQuickSlot[j][i].top;
-			RwInt32 nRight	= m_artQuickSlot[j][i].right;
-			RwInt32 nBottom = m_artQuickSlot[j][i].bottom;
+			RwInt32 nLeft, nTop, nWidth, nHeight;
+			GetSlotLocalRect( j, i, nLeft, nTop, nWidth, nHeight );
 
 			// Static Box占쏙옙 占쏙옙치
-			rtRect.SetRect( nLeft, nTop, nRight, nBottom );
+			rtRect.SetRect( nLeft, nTop, nLeft + nWidth, nTop + nHeight );
 
-			m_apStbShortCutName[j][i] = NTL_NEW gui::CStaticBox( &rtRect, m_pThis, GetNtlGuiManager()->GetSurfaceManager(), DBOGUI_SLOT_KEYNAME_ALIGN );
+			m_apStbShortCutName[j][i] = NTL_NEW gui::CStaticBox( &rtRect, GetSlotParent( j, i ), GetNtlGuiManager()->GetSurfaceManager(), DBOGUI_SLOT_KEYNAME_ALIGN );
 			m_apStbShortCutName[j][i]->CreateFontStd( DBOGUI_SLOT_KEYNAME_FONT, DBOGUI_SLOT_KEYNAME_FONTHEIGHT, DBOGUI_SLOT_KEYNAME_FONTATTR );
 			m_apStbShortCutName[j][i]->SetEffectMode( TE_OUTLINE );
 			m_apStbShortCutName[j][i]->SetLineSpace( 0 );
@@ -1665,6 +2038,7 @@ VOID CQuickSlotGui::DestroyShortCutKeyName()
 		for( int i = 0; i < QUICKSLOT_MAXCOL; ++i )
 		{
 			NTL_DELETE( m_apStbShortCutName[j][i] );
+			m_apStbShortCutName[j][i] = NULL;
 		}
 	}
 }
@@ -2204,11 +2578,14 @@ RwBool CQuickSlotGui::CreateStackNumber( RwInt32 nSlotIdx, RwInt32 nValue )
 		NTL_RETURN( TRUE );
 	}
 
-	CRectangle rect;
-	rect.SetRect( m_artQuickSlot[nRowIdx][nColIdx].left, m_artQuickSlot[nRowIdx][nColIdx].bottom - QUICK_STACK_HEIGHT,
-				  m_artQuickSlot[nRowIdx][nColIdx].right + QUICK_STACK_WIDTH, m_artQuickSlot[nRowIdx][nColIdx].bottom );
+	RwInt32 nLocalX, nLocalY, nLocalW, nLocalH;
+	GetSlotLocalRect( nRowIdx, nColIdx, nLocalX, nLocalY, nLocalW, nLocalH );
 
-	m_apstbStackNum[nRowIdx][nColIdx] = NTL_NEW gui::CStaticBox( rect, m_pThis, GetNtlGuiManager()->GetSurfaceManager(), DBOGUI_STACKNUM_ALIGN );
+	CRectangle rect;
+	rect.SetRect( nLocalX, nLocalY + nLocalH - QUICK_STACK_HEIGHT,
+				  nLocalX + nLocalW + QUICK_STACK_WIDTH, nLocalY + nLocalH );
+
+	m_apstbStackNum[nRowIdx][nColIdx] = NTL_NEW gui::CStaticBox( rect, GetSlotParent( nRowIdx, nColIdx ), GetNtlGuiManager()->GetSurfaceManager(), DBOGUI_STACKNUM_ALIGN );
 	if( !m_apstbStackNum[nRowIdx][nColIdx] )
 		NTL_RETURN( FALSE );
 
@@ -2230,6 +2607,7 @@ VOID CQuickSlotGui::DestroyStackNumber( RwInt32 nSlotIdx )
 	RwInt32 nColIdx = SLOTID_TO_COL( nSlotIdx );
 
 	NTL_DELETE( m_apstbStackNum[nRowIdx][nColIdx] );
+	m_apstbStackNum[nRowIdx][nColIdx] = NULL;
 }
 
 RwBool CQuickSlotGui::CreateFlashEffect( RwInt32 nSlotIdx )
@@ -2317,8 +2695,6 @@ VOID CQuickSlotGui::CoolingEffectProc(RwUInt32 hSerial, BOOL bStart )
 
 RwBool CQuickSlotGui::ClickEffect( RwBool bPush, RwInt32 nSlotIdx /* = -1  */)
 {
-	CRectangle rtScreen = m_pThis->GetScreenRect();
-
 	// TRUE = 占쌕울옙, FALSE = 占쏙옙
 	if( bPush )
 	{
@@ -2332,16 +2708,20 @@ RwBool CQuickSlotGui::ClickEffect( RwBool bPush, RwInt32 nSlotIdx /* = -1  */)
 		if( m_abPushDownKey[nRowIdx][nColIdx] )
 			return FALSE;
 
-		m_asurIcon[nRowIdx][nColIdx].SetRect( rtScreen.left + m_artQuickSlot[nRowIdx][nColIdx].left + ICONPUSH_SIZEDIFF, rtScreen.top + m_artQuickSlot[nRowIdx][nColIdx].top + ICONPUSH_SIZEDIFF,
-											  rtScreen.left + m_artQuickSlot[nRowIdx][nColIdx].right - ICONPUSH_SIZEDIFF, rtScreen.top + m_artQuickSlot[nRowIdx][nColIdx].bottom - ICONPUSH_SIZEDIFF );
+		CRectangle rtSlot;
+		if( !GetSlotScreenRect( nRowIdx, nColIdx, rtSlot ) )
+			return FALSE;
+		m_asurIcon[nRowIdx][nColIdx].SetRect( rtSlot.left + ICONPUSH_SIZEDIFF, rtSlot.top + ICONPUSH_SIZEDIFF,
+											  rtSlot.right - ICONPUSH_SIZEDIFF, rtSlot.bottom - ICONPUSH_SIZEDIFF );
 	}
 	else if( m_nPushDownIndex >= 0 )
 	{
 		RwInt32 nRowIdx = SLOTID_TO_ROW( m_nPushDownIndex );
 		RwInt32 nColIdx = SLOTID_TO_COL( m_nPushDownIndex );
-
-		m_asurIcon[nRowIdx][nColIdx].SetRect( rtScreen.left + m_artQuickSlot[nRowIdx][nColIdx].left, rtScreen.top + m_artQuickSlot[nRowIdx][nColIdx].top,
-											  rtScreen.left + m_artQuickSlot[nRowIdx][nColIdx].right, rtScreen.top + m_artQuickSlot[nRowIdx][nColIdx].bottom );
+		CRectangle rtSlot;
+		if( !GetSlotScreenRect( nRowIdx, nColIdx, rtSlot ) )
+			return FALSE;
+		m_asurIcon[nRowIdx][nColIdx].SetRect( rtSlot.left, rtSlot.top, rtSlot.right, rtSlot.bottom );
 	}	
 	else
 	{
@@ -2362,15 +2742,16 @@ RwBool CQuickSlotGui::KeyClickEffect( RwBool bPush, RwInt32 nSlotIdx )
 	if( !IsValidVisibleSlotIdx( nSlotIdx ) )    
         return FALSE;
 
-	CRectangle rtScreen = m_pThis->GetScreenRect();
-
 	RwInt32 nRowIdx = SLOTID_TO_ROW( nSlotIdx );
 	RwInt32 nColIdx = SLOTID_TO_COL( nSlotIdx );
+	CRectangle rtSlot;
+	if( !GetSlotScreenRect( nRowIdx, nColIdx, rtSlot ) )
+		return FALSE;
 
 	if( bPush )
 	{
-		m_asurIcon[nRowIdx][nColIdx].SetRect( rtScreen.left + m_artQuickSlot[nRowIdx][nColIdx].left + ICONPUSH_SIZEDIFF, rtScreen.top + m_artQuickSlot[nRowIdx][nColIdx].top + ICONPUSH_SIZEDIFF,
-											  rtScreen.left + m_artQuickSlot[nRowIdx][nColIdx].right - ICONPUSH_SIZEDIFF, rtScreen.top + m_artQuickSlot[nRowIdx][nColIdx].bottom - ICONPUSH_SIZEDIFF );
+		m_asurIcon[nRowIdx][nColIdx].SetRect( rtSlot.left + ICONPUSH_SIZEDIFF, rtSlot.top + ICONPUSH_SIZEDIFF,
+											  rtSlot.right - ICONPUSH_SIZEDIFF, rtSlot.bottom - ICONPUSH_SIZEDIFF );
 
 		// 占싱뱄옙 占쏙옙占쏙옙占쏙옙 占쌍다몌옙 FALSE占쏙옙 占쏙옙占쏙옙
 		if( m_abPushDownKey[nRowIdx][nColIdx] )
@@ -2380,8 +2761,7 @@ RwBool CQuickSlotGui::KeyClickEffect( RwBool bPush, RwInt32 nSlotIdx )
 	}
 	else
 	{
-		m_asurIcon[nRowIdx][nColIdx].SetRect( rtScreen.left + m_artQuickSlot[nRowIdx][nColIdx].left, rtScreen.top + m_artQuickSlot[nRowIdx][nColIdx].top,
-											  rtScreen.left + m_artQuickSlot[nRowIdx][nColIdx].right, rtScreen.top + m_artQuickSlot[nRowIdx][nColIdx].bottom );
+		m_asurIcon[nRowIdx][nColIdx].SetRect( rtSlot.left, rtSlot.top, rtSlot.right, rtSlot.bottom );
 		
 		m_abPushDownKey[nRowIdx][nColIdx] = FALSE;
 	}	
@@ -2827,72 +3207,49 @@ VOID CQuickSlotGui::SetVisibleRowCount( RwInt32 nVisibleRowCount )
 {
 	DBO_ASSERT( nVisibleRowCount > 0 && nVisibleRowCount < 4, "Quickslot VisibleCount Error!!!" );
 
-	m_pThis->SetHeight( ( nVisibleRowCount * 36 ) + 3 );
-	m_pRowNum->SetPosition( 422, ( nVisibleRowCount - 1 ) * 36 + 12 );
-	m_pUpRowBtn->SetPosition( 421, ( nVisibleRowCount - 1 ) * 36 + 2 );
-	m_pDownRowBtn->SetPosition( 421, ( nVisibleRowCount - 1 ) * 36 + 25 );
+	RwInt32 nOldVisibleRowCount = m_nVisibleRowCount;
+	SwapKeyInputData( nOldVisibleRowCount, nVisibleRowCount );
+	m_nVisibleRowCount = nVisibleRowCount;
 
 	switch( nVisibleRowCount )
 	{
 	case 1:
-		for( RwInt32 i =0; i < QUICKSLOT_MAXCOL; ++i )
-		{
-			m_apStbShortCutName[0][i]->Show( true );
-			m_apStbShortCutName[1][i]->Show( false );
-			m_apStbShortCutName[2][i]->Show( false );		
-		}
-
 		m_anQuickSlotRow[ROW_DEFAULT] = 0;
 		m_anQuickSlotRow[ROW_EX] = 1;
 		m_anQuickSlotRow[ROW_EX2] = 2;
-
 		break;
 	case 2:
-		for( RwInt32 i =0; i < QUICKSLOT_MAXCOL; ++i )
-		{
-			m_apStbShortCutName[0][i]->Show( true );
-			m_apStbShortCutName[1][i]->Show( true );
-			m_apStbShortCutName[2][i]->Show( false );
-		}
-		
 		m_anQuickSlotRow[ROW_DEFAULT] = 1;
 		m_anQuickSlotRow[ROW_EX] = 0;
 		m_anQuickSlotRow[ROW_EX2] = 2;
-
 		break;
 	case 3:
-		for( RwInt32 i =0; i < QUICKSLOT_MAXCOL; ++i )
-		{
-			m_apStbShortCutName[0][i]->Show( true );
-			m_apStbShortCutName[1][i]->Show( true );
-			m_apStbShortCutName[2][i]->Show( true );
-		}
-
 		m_anQuickSlotRow[ROW_DEFAULT] = 2;
 		m_anQuickSlotRow[ROW_EX] = 1;
 		m_anQuickSlotRow[ROW_EX2] = 0;
-
 		break;
 	}
 
-	// peessi : GUIComponent는 삭제해줘야 한다. 
-	for( RwInt32 i = nVisibleRowCount ; i < QUICKSLOT_MAX_VISIBLE_ROW ; ++i )
+	// Recompute slot coordinates for the active layout/mode and rebuild the
+	// child components (shortcut names, stack numbers, flash effects) on the
+	// correct hosts. This also handles the third bar appearing/disappearing.
+	UpdateDialogSizeForRows();
+	SetSlotRectHardCode();
+	RebuildSlotVisualChildren();
+
+	for( RwInt32 j = 0 ; j < QUICKSLOT_MAX_VISIBLE_ROW ; ++j )
 	{
-		for( RwInt32 j = 0 ; j < QUICKSLOT_MAXCOL ; ++j )
+		for( RwInt32 i = 0 ; i < QUICKSLOT_MAXCOL ; ++i )
 		{
-		//	DestroyFlashEffect( ROWCOL_TO_SLOTID( i, j ) );
-			DestroyStackNumber( ROWCOL_TO_SLOTID( i, j ) );
+			if( m_apStbShortCutName[j][i] )
+				m_apStbShortCutName[j][i]->Show( j < nVisibleRowCount );
 		}
 	}
 
-	SwapKeyInputData( m_nVisibleRowCount, nVisibleRowCount );
-
-	m_nVisibleRowCount = nVisibleRowCount;
-
-	UpdateAllSlot( CHECK_FLAG_ALL );	
-
-	// 변경된 사항에 따라 단축키 이름을 다시 세팅한다.
-	RegisterShortCutkeyName();
+	if( m_pnlLeftGroup )
+		m_pnlLeftGroup->Show( m_pThis->IsVisible() && m_bHudLayout );
+	if( m_pnlThirdBar )
+		m_pnlThirdBar->Show( m_pThis->IsVisible() && IsThirdBarVisible() );
 
 	GetDialogManager()->LocationDialogs( GetDboGlobal()->GetScreenWidth(), GetDboGlobal()->GetScreenHeight() );
 }
@@ -2945,10 +3302,9 @@ VOID CQuickSlotGui::SwapKeyInputData( RwInt32 nCurrentVisibleCount, RwInt32 nCha
 
 			if( m_abPushDownKey[i][j] )
 			{
-				CRectangle rtScreen = m_pThis->GetScreenRect();				
-
-				m_asurIcon[i][j].SetRect( rtScreen.left + m_artQuickSlot[i][j].left, rtScreen.top + m_artQuickSlot[i][j].top,
-										  rtScreen.left + m_artQuickSlot[i][j].right, rtScreen.top + m_artQuickSlot[i][j].bottom );				
+				CRectangle rtSlot;
+				if( GetSlotScreenRect( i, j, rtSlot ) )
+					m_asurIcon[i][j].SetRect( rtSlot.left, rtSlot.top, rtSlot.right, rtSlot.bottom );
 			}
 		}
 	}	
@@ -2964,10 +3320,10 @@ VOID CQuickSlotGui::SwapKeyInputData( RwInt32 nCurrentVisibleCount, RwInt32 nCha
 
 			if( m_abPushDownKey[i][j] )
 			{
-				CRectangle rtScreen = m_pThis->GetScreenRect();
-
-				m_asurIcon[i][j].SetRect( rtScreen.left + m_artQuickSlot[i][j].left + ICONPUSH_SIZEDIFF, rtScreen.top + m_artQuickSlot[i][j].top + ICONPUSH_SIZEDIFF,
-										  rtScreen.left + m_artQuickSlot[i][j].right - ICONPUSH_SIZEDIFF, rtScreen.top + m_artQuickSlot[i][j].bottom - ICONPUSH_SIZEDIFF );				
+				CRectangle rtSlot;
+				if( GetSlotScreenRect( i, j, rtSlot ) )
+					m_asurIcon[i][j].SetRect( rtSlot.left + ICONPUSH_SIZEDIFF, rtSlot.top + ICONPUSH_SIZEDIFF,
+										  rtSlot.right - ICONPUSH_SIZEDIFF, rtSlot.bottom - ICONPUSH_SIZEDIFF );
 			}
 		}
 	}	
@@ -2998,6 +3354,92 @@ VOID CQuickSlotGui::OnClickedDownRow( gui::CComponent* pComponent )
 
 	m_pRowNum->SetText( m_nCurrentRow + 1 );
 	UpdateAllSlot( CHECK_FLAG_ALL );	
+}
+
+VOID CQuickSlotGui::OnLeftMouseDown( const CKey& key )
+{
+	CKey converted = key;
+	if( m_pnlLeftGroup && m_pThis )
+	{
+		CRectangle rtPanel = m_pnlLeftGroup->GetScreenRect();
+		CRectangle rtDialog = m_pThis->GetScreenRect();
+		converted.m_fX += (float)( rtPanel.left - rtDialog.left );
+		converted.m_fY += (float)( rtPanel.top - rtDialog.top );
+	}
+	OnMouseDown( converted );
+}
+
+VOID CQuickSlotGui::OnLeftMouseUp( const CKey& key )
+{
+	CKey converted = key;
+	if( m_pnlLeftGroup && m_pThis )
+	{
+		CRectangle rtPanel = m_pnlLeftGroup->GetScreenRect();
+		CRectangle rtDialog = m_pThis->GetScreenRect();
+		converted.m_fX += (float)( rtPanel.left - rtDialog.left );
+		converted.m_fY += (float)( rtPanel.top - rtDialog.top );
+	}
+	OnMouseUp( converted );
+}
+
+VOID CQuickSlotGui::OnLeftMouseMove( RwInt32 nFlags, RwInt32 nX, RwInt32 nY )
+{
+	if( m_pnlLeftGroup && m_pThis )
+	{
+		CRectangle rtPanel = m_pnlLeftGroup->GetScreenRect();
+		CRectangle rtDialog = m_pThis->GetScreenRect();
+		nX += rtPanel.left - rtDialog.left;
+		nY += rtPanel.top - rtDialog.top;
+	}
+	OnMouseMove( nFlags, nX, nY );
+}
+
+VOID CQuickSlotGui::OnLeftMouseLeave( gui::CComponent* pComponent )
+{
+	OnMouseLeave( pComponent );
+}
+
+VOID CQuickSlotGui::OnThirdMouseDown( const CKey& key )
+{
+	CKey converted = key;
+	if( m_pnlThirdBar && m_pThis )
+	{
+		CRectangle rtPanel = m_pnlThirdBar->GetScreenRect();
+		CRectangle rtDialog = m_pThis->GetScreenRect();
+		converted.m_fX += (float)( rtPanel.left - rtDialog.left );
+		converted.m_fY += (float)( rtPanel.top - rtDialog.top );
+	}
+	OnMouseDown( converted );
+}
+
+VOID CQuickSlotGui::OnThirdMouseUp( const CKey& key )
+{
+	CKey converted = key;
+	if( m_pnlThirdBar && m_pThis )
+	{
+		CRectangle rtPanel = m_pnlThirdBar->GetScreenRect();
+		CRectangle rtDialog = m_pThis->GetScreenRect();
+		converted.m_fX += (float)( rtPanel.left - rtDialog.left );
+		converted.m_fY += (float)( rtPanel.top - rtDialog.top );
+	}
+	OnMouseUp( converted );
+}
+
+VOID CQuickSlotGui::OnThirdMouseMove( RwInt32 nFlags, RwInt32 nX, RwInt32 nY )
+{
+	if( m_pnlThirdBar && m_pThis )
+	{
+		CRectangle rtPanel = m_pnlThirdBar->GetScreenRect();
+		CRectangle rtDialog = m_pThis->GetScreenRect();
+		nX += rtPanel.left - rtDialog.left;
+		nY += rtPanel.top - rtDialog.top;
+	}
+	OnMouseMove( nFlags, nX, nY );
+}
+
+VOID CQuickSlotGui::OnThirdMouseLeave( gui::CComponent* pComponent )
+{
+	OnMouseLeave( pComponent );
 }
 
 VOID CQuickSlotGui::OnMouseDown( const CKey& key )
@@ -3182,12 +3624,14 @@ VOID CQuickSlotGui::OnMouseUp( const CKey& key )
 VOID CQuickSlotGui::OnMouseMove( RwInt32 nFlags, RwInt32 nX, RwInt32 nY )
 {
 	RwBool bFlag = FALSE;
+	CRectangle rtDialog = m_pThis ? m_pThis->GetScreenRect() : CRectangle();
 
 	for( RwInt32 j = 0 ; j < m_nVisibleRowCount ; ++j )
 	{
 		for( RwInt32 i = 0 ; i < QUICKSLOT_MAXCOL ; ++i )
 		{
-			if( m_artQuickSlot[j][i].PtInRect( nX, nY ) )
+			CRectangle rtSlot;
+			if( GetSlotScreenRect( j, i, rtSlot ) && rtSlot.PtInRect( CPos( rtDialog.left + nX, rtDialog.top + nY ) ) )
 			{
 				bFlag = TRUE;
 				m_anFocusEffect[j][i] = m_anFocusEffect[j][i] | SLOT_FOCUS;
@@ -3204,7 +3648,7 @@ VOID CQuickSlotGui::OnMouseMove( RwInt32 nFlags, RwInt32 nX, RwInt32 nY )
 						{
 							CRectangle rtScreen = m_pThis->GetScreenRect();										
 							m_nMouseOnIndex = nCurrentMouseIndex;													
-							GetInfoWndManager()->ShowInfoWindow( TRUE, GetInfoWndType( pQuickSlotItem->GetSLClassID() ), m_artQuickSlot[j][i].left + rtScreen.left, m_artQuickSlot[j][i].top + rtScreen.top, pQuickSlotItem->GetFirstIcon()->GetSobObj(), DIALOG_QUICKSLOT );
+							GetInfoWndManager()->ShowInfoWindow( TRUE, GetInfoWndType( pQuickSlotItem->GetSLClassID() ), rtSlot.left, rtSlot.top, pQuickSlotItem->GetFirstIcon()->GetSobObj(), DIALOG_QUICKSLOT );
 
 
 							////////////////////////////////////////////////////////////////////////////
@@ -3321,25 +3765,39 @@ VOID CQuickSlotGui::OnPaint(VOID)
 
 VOID CQuickSlotGui::OnMove( RwInt32 nX, RwInt32 nY )
 {
+	if( !m_pThis )
+		return;
+
 	CRectangle rtScreen = m_pThis->GetScreenRect();
 
 	for( RwInt32 j = 0 ; j < QUICKSLOT_MAX_VISIBLE_ROW ; ++j )
 	{
+		RwInt32 nOriginX = rtScreen.left;
+		RwInt32 nOriginY = rtScreen.top;
+		if( IsThirdBarRow( j ) && m_pnlThirdBar )
+		{
+			CRectangle rtPanel = m_pnlThirdBar->GetScreenRect();
+			nOriginX = rtPanel.left;
+			nOriginY = rtPanel.top;
+		}
+
 		for( RwInt32 i = 0 ; i < QUICKSLOT_MAXCOL ; ++i )
 		{
-			m_asurSlot[j][i].SetPosition( rtScreen.left + m_artQuickSlot[j][i].left, rtScreen.top + m_artQuickSlot[j][i].top );
+			m_asurSlot[j][i].SetPosition( nOriginX + m_artQuickSlot[j][i].left, nOriginY + m_artQuickSlot[j][i].top );
 
 			if( m_nPushDownIndex == ROWCOL_TO_SLOTID( j, i ) ||	m_abPushDownKey[j][i] )
-				m_asurIcon[j][i].SetPosition( rtScreen.left + m_artQuickSlot[j][i].left + ICONPUSH_SIZEDIFF, rtScreen.top + m_artQuickSlot[j][i].top + ICONPUSH_SIZEDIFF );				
+				m_asurIcon[j][i].SetPosition( nOriginX + m_artQuickSlot[j][i].left + ICONPUSH_SIZEDIFF, nOriginY + m_artQuickSlot[j][i].top + ICONPUSH_SIZEDIFF );				
 			else
-				m_asurIcon[j][i].SetPosition( rtScreen.left + m_artQuickSlot[j][i].left, rtScreen.top + m_artQuickSlot[j][i].top );
+				m_asurIcon[j][i].SetPosition( nOriginX + m_artQuickSlot[j][i].left, nOriginY + m_artQuickSlot[j][i].top );
 					
-			m_asurFocusSlot[j][i].SetPosition( rtScreen.left + m_artQuickSlot[j][i].left, rtScreen.top + m_artQuickSlot[j][i].top );
+			m_asurFocusSlot[j][i].SetPosition( nOriginX + m_artQuickSlot[j][i].left, nOriginY + m_artQuickSlot[j][i].top );
 			/*m_asurKeyImage[j][i].SetPosition( rtScreen.left + m_artQuickSlot[j][i].left, rtScreen.top + m_artQuickSlot[j][i].top );*/
-			m_CoolTimeEffect[j][i].SetPosition( rtScreen.left + m_artQuickSlot[j][i].left, rtScreen.top + m_artQuickSlot[j][i].top );
-			m_asurDisableSlot[j][i].SetPosition( rtScreen.left + m_artQuickSlot[j][i].left, rtScreen.top + m_artQuickSlot[j][i].top );
-			m_asurDisableSkill[j][i].SetPosition( rtScreen.left + m_artQuickSlot[j][i].left, rtScreen.top + m_artQuickSlot[j][i].top );
-			m_asurRPType[j][i].SetPositionbyParent( rtScreen.left, rtScreen.top );
+			m_CoolTimeEffect[j][i].SetPosition( nOriginX + m_artQuickSlot[j][i].left, nOriginY + m_artQuickSlot[j][i].top );
+			m_asurDisableSlot[j][i].SetPosition( nOriginX + m_artQuickSlot[j][i].left, nOriginY + m_artQuickSlot[j][i].top );
+			m_asurDisableSkill[j][i].SetPosition( nOriginX + m_artQuickSlot[j][i].left, nOriginY + m_artQuickSlot[j][i].top );
+			m_asurRPType[j][i].SetPositionbyParent( nOriginX, nOriginY );
 		}
 	}	
+
+	UpdateLeftGroupPanelRect();
 }

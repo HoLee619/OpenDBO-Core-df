@@ -93,6 +93,8 @@ public:
 	VOID	Update( RwReal fElapsed );
 
 	RwInt32 SwitchDialog(bool bOpen);
+	VOID	PositionHudSplit(RwInt32 nScreenWidth, RwInt32 nScreenHeight);
+	VOID	ApplyHudMode(RwBool bRedesignedHud);
 	VOID	LinkActionMap();
 	VOID	UnLinkActionMap();
 
@@ -125,6 +127,17 @@ private:
 	
 	VOID	ShowIconDestination(VOID);
 	VOID	SetSlotRectHardCode(VOID);
+	VOID	UpdateLeftGroupPanelRect(VOID);
+	VOID	RebuildSlotVisualChildren(VOID);
+	VOID	DestroyAllFlashEffects(VOID);
+	VOID	CreateAllFlashEffects(VOID);
+	VOID	DestroyAllStackNumbers(VOID);
+	RwBool	IsThirdBarVisible(VOID) const;
+	RwBool	IsThirdBarRow(RwInt32 nRow) const;
+	RwBool	GetSlotScreenRect(RwInt32 nRow, RwInt32 nCol, CRectangle& rtOut) const;
+	VOID	UpdateDialogSizeForRows(VOID);
+	gui::CComponent* GetSlotParent(RwInt32 nRow, RwInt32 nCol) const;
+	VOID	GetSlotLocalRect(RwInt32 nRow, RwInt32 nCol, RwInt32& nX, RwInt32& nY, RwInt32& nW, RwInt32& nH) const;
 
 	VOID	CreateShortCutKeyName();
 	VOID	DestroyShortCutKeyName();
@@ -189,6 +202,14 @@ private:
 	VOID	OnPaint(VOID);
 	VOID	OnMouseLeave( gui::CComponent* pComponent );
 	VOID	OnMove( RwInt32 nX, RwInt32 nY );
+	VOID	OnLeftMouseDown( const CKey& key );
+	VOID	OnLeftMouseUp( const CKey& key );
+	VOID	OnLeftMouseMove( RwInt32 nFlags, RwInt32 nX, RwInt32 nY );
+	VOID	OnLeftMouseLeave( gui::CComponent* pComponent );
+	VOID	OnThirdMouseDown( const CKey& key );
+	VOID	OnThirdMouseUp( const CKey& key );
+	VOID	OnThirdMouseMove( RwInt32 nFlags, RwInt32 nX, RwInt32 nY );
+	VOID	OnThirdMouseLeave( gui::CComponent* pComponent );
 
 	gui::CSlot	m_slotUpRowClick;
 	gui::CSlot	m_slotDownRowClick;
@@ -196,8 +217,22 @@ private:
 	gui::CSlot  m_slotMouseDown;
 	gui::CSlot	m_slotMouseMove;
 	gui::CSlot	m_slotPaint;
-	gui::CSlot  m_slotMouseLeave;
+		gui::CSlot	m_slotMouseLeave;
 	gui::CSlot	m_slotMove;
+	gui::CSlot	m_slotLeftMouseUp;
+	gui::CSlot	m_slotLeftMouseDown;
+	gui::CSlot	m_slotLeftMouseMove;
+	gui::CSlot	m_slotLeftMouseLeave;
+	gui::CSlot	m_slotThirdMouseDown;
+	gui::CSlot	m_slotThirdMouseUp;
+	gui::CSlot	m_slotThirdMouseMove;
+	gui::CSlot	m_slotThirdMouseLeave;
+
+	// Transparent top-level host for the left split skill group (data columns 0-5).
+	gui::CPanel*	m_pnlLeftGroup;
+	// Transparent top-level host for the vertical optional third bar (Ex2 row).
+	gui::CPanel*	m_pnlThirdBar;
+	RwBool		m_bHudLayout;
 
 	CNtlPLEntity* pEffectRange;
 
